@@ -32,6 +32,8 @@ export interface Personagem {
   vida: number;
   ataque: number;
   alforje: string[];
+  capacidadeDoAlforje?: number;
+  mao?: string | null;
 }
 
 export type Bloco =
@@ -39,7 +41,9 @@ export type Bloco =
   | { tipo: "virar"; sentido: "esquerda" | "direita" }
   | { tipo: "avancar" }
   | { tipo: "atacar" }
-  | { tipo: "pegar" };
+  | { tipo: "pegar" }
+  | { tipo: "usar"; item?: string }
+  | { tipo: "equipar"; item?: string };
 
 export type BlocoLiberado = Bloco | { tipo: "se" } | { tipo: "sensor"; nome: NomeSensor };
 

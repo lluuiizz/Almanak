@@ -1,6 +1,6 @@
 import { aplicarAcao } from "./acoes.js";
 import { ProgramaInvalido, type NoPrograma } from "./arvore.js";
-import { avaliar, exigirAvaliavel } from "./expressoes.js";
+import { avaliar, exigirAvaliavel, type Restricoes } from "./expressoes.js";
 import { copiarMundo } from "./grade.js";
 import { clonarPersonagem } from "./personagem.js";
 import type {
@@ -21,15 +21,15 @@ type NoSe = Extract<NoPrograma, { tipo: "se" }>;
 type NoEnquanto = Extract<NoPrograma, { tipo: "enquanto" }>;
 type NoRepetir = Extract<NoPrograma, { tipo: "repetir" }>;
 type NoChamar = Extract<NoPrograma, { tipo: "chamar" }>;
+type NoParaCada = Extract<NoPrograma, { tipo: "para_cada" }>;
 
 interface Rotina {
   indice: number;
   corpo: NoPrograma[];
 }
 
-interface Validacao {
-  talento: string | null;
-  rotinas: ReadonlyMap<string, Rotina>;
+interface Validacao extends Restricoes {
+  readonly rotinas: ReadonlyMap<string, Rotina>;
 }
 
 const PROFUNDIDADE_MAXIMA_DE_CHAMADAS = 64;
@@ -40,6 +40,7 @@ interface Execucao {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
   readonly rotinas: ReadonlyMap<string, Rotina>;
+  itemDaVez?: string;
   profundidade: number;
   passos: number;
   fim: Veredito | null;
@@ -54,7 +55,7 @@ interface Escolha {
 
 export function executar(tentativa: Tentativa): Resultado {
   const rotinas = coletarRotinas(tentativa.programa);
-  exigirExecutavel(tentativa.programa, { talento: tentativa.talento ?? null, rotinas }, true);
+  exigirExecutavel(tentativa.programa, { talento: tentativa.talento ?? null, dentroDeParaCada: false, rotinas }, true);
 
   const execucao: Execucao = {
     tentativa,
@@ -102,27 +103,36 @@ function exigirExecutavel(nos: NoPrograma[], validacao: Validacao, naFolhaPrinci
       case "atacar":
       case "pegar":
         break;
+      case "usar":
+      case "equipar":
+        if (no.item === undefined && !validacao.dentroDeParaCada) {
+          throw new ProgramaInvalido("item da vez fora de um para cada");
+        }
+        break;
       case "se":
-        exigirAvaliavel(no.pergunta, validacao.talento);
+        exigirAvaliavel(no.pergunta, validacao);
         exigirExecutavel(no.entao, validacao);
         for (const ramo of no.senaoSe ?? []) {
-          exigirAvaliavel(ramo.pergunta, validacao.talento);
+          exigirAvaliavel(ramo.pergunta, validacao);
           exigirExecutavel(ramo.entao, validacao);
         }
         exigirExecutavel(no.senao ?? [], validacao);
         break;
       case "enquanto":
-        exigirAvaliavel(no.pergunta, validacao.talento);
+        exigirAvaliavel(no.pergunta, validacao);
         exigirExecutavel(no.corpo, validacao);
         break;
       case "repetir":
         exigirExecutavel(no.corpo, validacao);
         break;
+      case "para_cada":
+        exigirExecutavel(no.corpo, { ...validacao, dentroDeParaCada: true });
+        break;
       case "rotina":
         if (!naFolhaPrincipal) {
           throw new ProgramaInvalido("rotina só pode ser definida na folha principal");
         }
-        exigirExecutavel(no.corpo, validacao);
+        exigirExecutavel(no.corpo, { ...validacao, dentroDeParaCada: false });
         break;
       case "chamar":
         if (!validacao.rotinas.has(no.nome)) {
@@ -151,6 +161,8 @@ function executarNo(execucao: Execucao, no: NoPrograma, caminho: Caminho): void 
     case "avancar":
     case "atacar":
     case "pegar":
+    case "usar":
+    case "equipar":
       executarAcao(execucao, no, caminho);
       return;
     case "se":
@@ -161,6 +173,9 @@ function executarNo(execucao: Execucao, no: NoPrograma, caminho: Caminho): void 
       return;
     case "repetir":
       executarRepetir(execucao, no, caminho);
+      return;
+    case "para_cada":
+      executarParaCada(execucao, no, caminho);
       return;
     case "rotina":
       return;
@@ -224,6 +239,22 @@ function executarRepetir(execucao: Execucao, no: NoRepetir, caminho: Caminho): v
     }
   }
   registrarLaco(execucao, caminho, no, no.vezes + 1, "terminou");
+}
+
+function executarParaCada(execucao: Execucao, no: NoParaCada, caminho: Caminho): void {
+  const itens = [...execucao.personagem.alforje];
+  const anterior = execucao.itemDaVez;
+
+  for (const [indice, item] of itens.entries()) {
+    execucao.itemDaVez = item;
+    registrarLaco(execucao, caminho, no, indice + 1, "recomecou");
+    executarLista(execucao, no.corpo, [...caminho, "corpo"]);
+    execucao.itemDaVez = anterior;
+    if (execucao.fim) {
+      return;
+    }
+  }
+  registrarLaco(execucao, caminho, no, itens.length + 1, "terminou");
 }
 
 function executarChamada(execucao: Execucao, no: NoChamar, caminho: Caminho): void {

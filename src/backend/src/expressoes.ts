@@ -5,6 +5,12 @@ import type { Mundo, Personagem } from "./tipos.js";
 export interface Contexto {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
+  readonly itemDaVez?: string;
+}
+
+export interface Restricoes {
+  readonly talento: string | null;
+  readonly dentroDeParaCada: boolean;
 }
 
 const VALORES: Readonly<Record<string, (contexto: Contexto) => number>> = {
@@ -22,22 +28,29 @@ const COMPARADORES: Readonly<Record<OperadorComparacao, (a: number, b: number) =
   "!=": (a, b) => a !== b,
 };
 
-export function exigirAvaliavel(expressao: Expressao, talento: string | null): void {
+export function exigirAvaliavel(expressao: Expressao, restricoes: Restricoes): void {
   switch (expressao.tipo) {
     case "sensor":
-      exigirSensorConsultavel(expressao.nome, talento);
+      exigirSensorConsultavel(expressao.nome, restricoes.talento);
       return;
     case "comparacao":
       exigirValorConhecido(expressao.esquerda);
       exigirValorConhecido(expressao.direita);
       return;
     case "nao":
-      exigirAvaliavel(expressao.operando, talento);
+      exigirAvaliavel(expressao.operando, restricoes);
       return;
     case "e":
     case "ou":
-      exigirAvaliavel(expressao.esquerda, talento);
-      exigirAvaliavel(expressao.direita, talento);
+      exigirAvaliavel(expressao.esquerda, restricoes);
+      exigirAvaliavel(expressao.direita, restricoes);
+      return;
+    case "alforje_contem":
+      return;
+    case "item_da_vez_e":
+      if (!restricoes.dentroDeParaCada) {
+        throw new ProgramaInvalido("item da vez fora de um para cada");
+      }
       return;
   }
 }
@@ -54,6 +67,10 @@ export function avaliar(expressao: Expressao, contexto: Contexto): boolean {
       return avaliar(expressao.esquerda, contexto) && avaliar(expressao.direita, contexto);
     case "ou":
       return avaliar(expressao.esquerda, contexto) || avaliar(expressao.direita, contexto);
+    case "alforje_contem":
+      return contexto.personagem.alforje.includes(expressao.item);
+    case "item_da_vez_e":
+      return contexto.itemDaVez === expressao.item;
   }
 }
 

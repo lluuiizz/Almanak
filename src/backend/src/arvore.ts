@@ -30,7 +30,9 @@ export type Expressao =
       operador: OperadorComparacao;
       esquerda: Valor;
       direita: Valor;
-    };
+    }
+  | { tipo: "alforje_contem"; item: string }
+  | { tipo: "item_da_vez_e"; item: string };
 
 export interface RamoCondicional {
   pergunta: Expressao;
@@ -43,6 +45,7 @@ export type NoPrograma =
   | { tipo: "se"; pergunta: Expressao; entao: NoPrograma[]; senaoSe?: RamoCondicional[]; senao?: NoPrograma[] }
   | { tipo: "enquanto"; pergunta: Expressao; corpo: NoPrograma[] }
   | { tipo: "repetir"; vezes: number; corpo: NoPrograma[] }
+  | { tipo: "para_cada"; corpo: NoPrograma[] }
   | { tipo: "rotina"; nome: string; corpo: NoPrograma[] }
   | { tipo: "chamar"; nome: string };
 
@@ -64,7 +67,7 @@ export class BlocoNaoLiberado extends Error {
   }
 }
 
-const TIPOS_ACAO = new Set(["mover", "virar", "avancar", "atacar", "pegar"]);
+const TIPOS_ACAO = new Set(["mover", "virar", "avancar", "atacar", "pegar", "usar", "equipar"]);
 
 export function validarPrograma(entrada: unknown): NoPrograma[] {
   if (!Array.isArray(entrada)) {
@@ -104,7 +107,15 @@ function validarPasso(entrada: unknown): NoPrograma {
   const obj = objeto(entrada, "bloco inválido");
   const tipo = textoTipo(obj);
 
-  if (tipo === "sensor" || tipo === "nao" || tipo === "e" || tipo === "ou" || tipo === "comparacao") {
+  if (
+    tipo === "sensor" ||
+    tipo === "nao" ||
+    tipo === "e" ||
+    tipo === "ou" ||
+    tipo === "comparacao" ||
+    tipo === "alforje_contem" ||
+    tipo === "item_da_vez_e"
+  ) {
     throw new ProgramaInvalido("sensor no corpo de uma ação");
   }
 
@@ -140,6 +151,10 @@ function validarPasso(entrada: unknown): NoPrograma {
       vezes: vezesInteiras(obj.vezes),
       corpo: listaDePassos(obj.corpo, "corpo"),
     };
+  }
+
+  if (tipo === "para_cada") {
+    return { tipo: "para_cada", corpo: listaDePassos(obj.corpo, "corpo") };
   }
 
   if (tipo === "rotina") {
@@ -184,6 +199,9 @@ function validarAcao(obj: Record<string, unknown>, tipo: string): Bloco {
   if (tipo === "pegar") {
     return { tipo: "pegar" };
   }
+  if (tipo === "usar" || tipo === "equipar") {
+    return obj.item === undefined ? { tipo } : { tipo, item: nomeObrigatorio(obj.item) };
+  }
 
   throw new ProgramaInvalido("bloco desconhecido");
 }
@@ -208,6 +226,7 @@ function validarPergunta(entrada: unknown): Expressao {
     tipo === "se" ||
     tipo === "enquanto" ||
     tipo === "repetir" ||
+    tipo === "para_cada" ||
     tipo === "rotina" ||
     tipo === "chamar" ||
     tipo === "valor"
@@ -245,6 +264,10 @@ function validarExpressao(obj: Record<string, unknown>): Expressao {
       esquerda: validarPergunta(obj.esquerda),
       direita: validarPergunta(obj.direita),
     };
+  }
+
+  if (tipo === "alforje_contem" || tipo === "item_da_vez_e") {
+    return { tipo, item: nomeObrigatorio(obj.item) };
   }
 
   if (tipo === "comparacao") {

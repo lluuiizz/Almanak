@@ -5,6 +5,7 @@ import type { Bloco, Casa, Direcao, Mundo, Personagem, Posicao, Veredito } from 
 export interface Estado {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
+  readonly itemDaVez?: string;
 }
 
 const MOVIMENTO_PARA_OLHAR = {
@@ -29,11 +30,17 @@ export function aplicarAcao(bloco: Bloco, estado: Estado): Veredito | undefined 
     case "pegar":
       pegar(estado);
       return undefined;
+    case "usar":
+      usar(estado, bloco.item ?? estado.itemDaVez);
+      return undefined;
+    case "equipar":
+      equipar(estado, bloco.item ?? estado.itemDaVez);
+      return undefined;
   }
 }
 
 export function forcaDoAtaque(personagem: Personagem): number {
-  return personagem.ataque;
+  return personagem.ataque + danoDoItem(personagem.mao);
 }
 
 function andar({ personagem, mundo }: Estado, direcao: Direcao): Veredito | undefined {
@@ -86,9 +93,37 @@ export function abrirPorta(mundo: Mundo, posicao: Posicao, porta: Casa): void {
 
 function pegar({ personagem, mundo }: Estado): void {
   const casa = casaEm(mundo, personagem.posicao);
-  if (casa?.tipo !== "item") {
+  if (casa?.tipo !== "item" || !casa.conteudo) {
     return;
   }
-  personagem.ataque += danoDoItem(casa.conteudo);
+
+  if (personagem.capacidadeDoAlforje === undefined) {
+    personagem.ataque += danoDoItem(casa.conteudo);
+  } else if (personagem.alforje.length < personagem.capacidadeDoAlforje) {
+    personagem.alforje.push(casa.conteudo);
+  } else {
+    return;
+  }
   trocarCasa(mundo, personagem.posicao, { tipo: "vazio" });
+}
+
+function usar({ personagem, mundo }: Estado, item: string | undefined): void {
+  const indice = item === undefined ? -1 : personagem.alforje.indexOf(item);
+  if (indice < 0 || item !== "chave") {
+    return;
+  }
+
+  const alvo = vizinha(personagem.posicao, personagem.olhar);
+  const casa = casaEm(mundo, alvo);
+  if (casa?.tipo !== "porta") {
+    return;
+  }
+  abrirPorta(mundo, alvo, casa);
+  personagem.alforje.splice(indice, 1);
+}
+
+function equipar({ personagem }: Estado, item: string | undefined): void {
+  if (item !== undefined && personagem.alforje.includes(item)) {
+    personagem.mao = item;
+  }
 }
