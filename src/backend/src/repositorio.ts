@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { NoPrograma } from "./arvore.js";
-import type { Bloco, Casa, Personagem, Resultado } from "./tipos.js";
+import type { BlocoLiberado, Casa, Personagem, Resultado } from "./tipos.js";
 
 export const JOGADOR_LOCAL = "00000000-0000-0000-0000-000000000001";
 
@@ -20,7 +20,7 @@ export interface FaseRegistro {
   condicaoDeVitoria: string;
   inicio: Personagem;
   casas: Casa[];
-  blocosLiberados: Bloco[];
+  blocosLiberados: BlocoLiberado[];
 }
 
 export interface TentativaRegistro {
@@ -35,13 +35,19 @@ export interface TentativaRegistro {
   inicio: Personagem;
   casas: Casa[];
   programaAtual: NoPrograma[];
-  blocosLiberados: Bloco[];
+  blocosLiberados: BlocoLiberado[];
 }
 
 export interface ProgressoRegistro {
   fasesConcluidas: string[];
   talento: string | null;
 }
+
+export type ResultadoEscolhaTalento =
+  | "ok"
+  | "jogador_nao_encontrado"
+  | "talento_invalido"
+  | "talento_ja_escolhido";
 
 export interface Repositorio {
   listarFases(): Promise<FaseRegistro[]>;
@@ -50,6 +56,7 @@ export interface Repositorio {
   buscarTentativa(id: string): Promise<TentativaRegistro | null>;
   registrarExecucao(tentativa: TentativaRegistro, resultado: Resultado): Promise<string>;
   concluirFase(jogadorId: string, faseId: string, passos: number): Promise<void>;
+  escolherTalento(jogadorId: string, talentoId: string): Promise<ResultadoEscolhaTalento>;
   buscarProgresso(jogadorId: string): Promise<ProgressoRegistro | null>;
 }
 
@@ -68,7 +75,7 @@ interface FaseRow {
   condicao_de_vitoria: string;
   inicio_personagem: Personagem;
   casas_base: Casa[];
-  blocos_liberados: Bloco[];
+  blocos_liberados: BlocoLiberado[];
 }
 
 interface TentativaRow {
@@ -83,7 +90,7 @@ interface TentativaRow {
   inicio_personagem: Personagem;
   casas: Casa[];
   programa_atual: NoPrograma[];
-  blocos_liberados: Bloco[];
+  blocos_liberados: BlocoLiberado[];
 }
 
 export async function migrarBancoSeNecessario(pool: Pool): Promise<void> {
@@ -117,6 +124,15 @@ export async function migrarBancoSeNecessario(pool: Pool): Promise<void> {
           tem_neblina = FALSE,
           descricao = 'Um e dois passos até o destino.'
       WHERE id = 'fase-1';
+
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'chk_fases_casas_base_tamanho'
+      ) THEN
+        ALTER TABLE fases
+        ADD CONSTRAINT chk_fases_casas_base_tamanho
+        CHECK (jsonb_typeof(casas_base) = 'array' AND jsonb_array_length(casas_base) = largura * altura);
+      END IF;
     END $$;
   `);
 }
@@ -232,6 +248,33 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
          )`,
         [jogadorId, faseId, passos],
       );
+    },
+
+    async escolherTalento(jogadorId, talentoId) {
+      const jogador = await pool.query<{ talento_id: string | null }>(
+        `SELECT talento_id FROM jogadores WHERE id = $1`,
+        [jogadorId],
+      );
+      if (jogador.rows.length === 0) {
+        return "jogador_nao_encontrado";
+      }
+      if (jogador.rows[0].talento_id !== null) {
+        return "talento_ja_escolhido";
+      }
+      const talentoExiste = await pool.query<{ id: string }>(
+        `SELECT id FROM talentos WHERE id = $1`,
+        [talentoId],
+      );
+      if (talentoExiste.rows.length === 0) {
+        return "talento_invalido";
+      }
+      const atualizado = await pool.query(
+        `UPDATE jogadores
+         SET talento_id = $2, atualizado_em = NOW()
+         WHERE id = $1 AND talento_id IS NULL`,
+        [jogadorId, talentoId],
+      );
+      return (atualizado.rowCount ?? 0) > 0 ? "ok" : "talento_ja_escolhido";
     },
 
     async buscarProgresso(jogadorId) {
@@ -360,6 +403,19 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
         return;
       }
       existente.passos = Math.min(existente.passos, passos);
+    },
+    async escolherTalento(jogadorId, talentoId) {
+      if (jogadorId !== JOGADOR_LOCAL) {
+        return "jogador_nao_encontrado";
+      }
+      if (talento !== null) {
+        return "talento_ja_escolhido";
+      }
+      if (talentoId !== "pulso_firme" && talentoId !== "olhar_atento") {
+        return "talento_invalido";
+      }
+      talento = talentoId;
+      return "ok";
     },
     async buscarProgresso(jogadorId) {
       if (jogadorId !== JOGADOR_LOCAL) {
