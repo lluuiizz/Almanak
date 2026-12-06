@@ -70,7 +70,17 @@ export type Evento =
       situacao: SituacaoDoLaco;
       personagem: Personagem;
       veredito: Veredito;
-    };
+    }
+  | EventoDeChamada;
+
+export type EventoDeChamada = {
+  tipo: "chamada";
+  caminho: Caminho;
+  bloco: NoPrograma;
+  rotina: string;
+  personagem: Personagem;
+  veredito: Veredito;
+};
 
 export type SituacaoDoLaco = "recomecou" | "terminou" | "interrompido";
 

@@ -161,8 +161,6 @@ describe("condicional se / senão", () => {
 
   it("recusa blocos que o motor ainda não executa antes de gastar passo", () => {
     const naoExecutaveis: NoPrograma[] = [
-      { tipo: "rotina", nome: "volta", corpo: [direita] },
-      { tipo: "chamar", nome: "volta" },
       { tipo: "valor", nome: "vida", escrita: true },
     ];
 

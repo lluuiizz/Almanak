@@ -20,12 +20,27 @@ import type {
 type NoSe = Extract<NoPrograma, { tipo: "se" }>;
 type NoEnquanto = Extract<NoPrograma, { tipo: "enquanto" }>;
 type NoRepetir = Extract<NoPrograma, { tipo: "repetir" }>;
+type NoChamar = Extract<NoPrograma, { tipo: "chamar" }>;
+
+interface Rotina {
+  indice: number;
+  corpo: NoPrograma[];
+}
+
+interface Validacao {
+  talento: string | null;
+  rotinas: ReadonlyMap<string, Rotina>;
+}
+
+const PROFUNDIDADE_MAXIMA_DE_CHAMADAS = 64;
 
 interface Execucao {
   readonly tentativa: Tentativa;
   readonly eventos: Evento[];
   readonly personagem: Personagem;
   readonly mundo: Mundo;
+  readonly rotinas: ReadonlyMap<string, Rotina>;
+  profundidade: number;
   passos: number;
   fim: Veredito | null;
   aviso?: Aviso;
@@ -38,13 +53,16 @@ interface Escolha {
 }
 
 export function executar(tentativa: Tentativa): Resultado {
-  exigirExecutavel(tentativa.programa, tentativa.talento ?? null);
+  const rotinas = coletarRotinas(tentativa.programa);
+  exigirExecutavel(tentativa.programa, { talento: tentativa.talento ?? null, rotinas }, true);
 
   const execucao: Execucao = {
     tentativa,
     eventos: [],
     personagem: clonarPersonagem(tentativa.inicio),
     mundo: copiarMundo(tentativa),
+    rotinas,
+    profundidade: 0,
     passos: 0,
     fim: null,
   };
@@ -61,7 +79,21 @@ export function executar(tentativa: Tentativa): Resultado {
   };
 }
 
-function exigirExecutavel(nos: NoPrograma[], talento: string | null): void {
+function coletarRotinas(programa: NoPrograma[]): Map<string, Rotina> {
+  const rotinas = new Map<string, Rotina>();
+  for (const [indice, no] of programa.entries()) {
+    if (no.tipo !== "rotina") {
+      continue;
+    }
+    if (rotinas.has(no.nome)) {
+      throw new ProgramaInvalido(`rotina repetida: ${no.nome}`);
+    }
+    rotinas.set(no.nome, { indice, corpo: no.corpo });
+  }
+  return rotinas;
+}
+
+function exigirExecutavel(nos: NoPrograma[], validacao: Validacao, naFolhaPrincipal = false): void {
   for (const no of nos) {
     switch (no.tipo) {
       case "mover":
@@ -71,20 +103,31 @@ function exigirExecutavel(nos: NoPrograma[], talento: string | null): void {
       case "pegar":
         break;
       case "se":
-        exigirAvaliavel(no.pergunta, talento);
-        exigirExecutavel(no.entao, talento);
+        exigirAvaliavel(no.pergunta, validacao.talento);
+        exigirExecutavel(no.entao, validacao);
         for (const ramo of no.senaoSe ?? []) {
-          exigirAvaliavel(ramo.pergunta, talento);
-          exigirExecutavel(ramo.entao, talento);
+          exigirAvaliavel(ramo.pergunta, validacao.talento);
+          exigirExecutavel(ramo.entao, validacao);
         }
-        exigirExecutavel(no.senao ?? [], talento);
+        exigirExecutavel(no.senao ?? [], validacao);
         break;
       case "enquanto":
-        exigirAvaliavel(no.pergunta, talento);
-        exigirExecutavel(no.corpo, talento);
+        exigirAvaliavel(no.pergunta, validacao.talento);
+        exigirExecutavel(no.corpo, validacao);
         break;
       case "repetir":
-        exigirExecutavel(no.corpo, talento);
+        exigirExecutavel(no.corpo, validacao);
+        break;
+      case "rotina":
+        if (!naFolhaPrincipal) {
+          throw new ProgramaInvalido("rotina só pode ser definida na folha principal");
+        }
+        exigirExecutavel(no.corpo, validacao);
+        break;
+      case "chamar":
+        if (!validacao.rotinas.has(no.nome)) {
+          throw new ProgramaInvalido(`rotina desconhecida: ${no.nome}`);
+        }
         break;
       default:
         throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
@@ -118,6 +161,11 @@ function executarNo(execucao: Execucao, no: NoPrograma, caminho: Caminho): void 
       return;
     case "repetir":
       executarRepetir(execucao, no, caminho);
+      return;
+    case "rotina":
+      return;
+    case "chamar":
+      executarChamada(execucao, no, caminho);
       return;
     default:
       throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
@@ -178,6 +226,23 @@ function executarRepetir(execucao: Execucao, no: NoRepetir, caminho: Caminho): v
   registrarLaco(execucao, caminho, no, no.vezes + 1, "terminou");
 }
 
+function executarChamada(execucao: Execucao, no: NoChamar, caminho: Caminho): void {
+  if (execucao.profundidade >= PROFUNDIDADE_MAXIMA_DE_CHAMADAS) {
+    execucao.aviso = "repeticao_sem_fim";
+    registrarChamada(execucao, caminho, no, "limite_de_passos");
+    return;
+  }
+
+  const rotina = execucao.rotinas.get(no.nome);
+  if (!rotina) {
+    throw new ProgramaInvalido(`rotina desconhecida: ${no.nome}`);
+  }
+  registrarChamada(execucao, caminho, no, "sem_vitoria");
+  execucao.profundidade += 1;
+  executarLista(execucao, rotina.corpo, [rotina.indice, "corpo"]);
+  execucao.profundidade -= 1;
+}
+
 function escolherRamo(execucao: Execucao, no: NoSe): Escolha {
   if (avaliar(no.pergunta, execucao)) {
     return { ramo: { tipo: "entao" }, corpo: no.entao, caminho: ["entao"] };
@@ -236,6 +301,18 @@ function registrarLaco(
     bloco: no,
     volta,
     situacao,
+    personagem: clonarPersonagem(execucao.personagem),
+    veredito,
+  });
+  encerrarSeDecidido(execucao, veredito);
+}
+
+function registrarChamada(execucao: Execucao, caminho: Caminho, no: NoChamar, veredito: Veredito): void {
+  execucao.eventos.push({
+    tipo: "chamada",
+    caminho,
+    bloco: no,
+    rotina: no.nome,
     personagem: clonarPersonagem(execucao.personagem),
     veredito,
   });
