@@ -54,6 +54,7 @@ export type BlocoLiberado =
   | { tipo: "enquanto" }
   | { tipo: "nao" }
   | { tipo: "repetir" }
+  | { tipo: "rotina" }
   | { tipo: "sensor"; nome: NomeSensor };
 
 export type Veredito =

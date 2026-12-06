@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
@@ -280,6 +280,41 @@ describe("fase 7, a escada", () => {
     const resultado = jogar(FASE_7, [{ tipo: "repetir", vezes: 3, corpo: [avancar, avancar, cima] }]);
 
     assert.equal(resultado.veredito, "parede");
+  });
+});
+
+describe("fase 8, três alcovas", () => {
+  const avancar: Bloco = { tipo: "avancar" };
+  const esquerda: Bloco = { tipo: "virar", sentido: "esquerda" };
+  const direitaGiro: Bloco = { tipo: "virar", sentido: "direita" };
+  const contornar: NoPrograma = {
+    tipo: "rotina",
+    nome: "contornar",
+    corpo: [esquerda, avancar, direitaGiro, avancar, avancar, direitaGiro, avancar, esquerda],
+  };
+  const chamarContornar: NoPrograma = { tipo: "chamar", nome: "contornar" };
+
+  it("desenha três nichos no corredor e a passagem por cima", () => {
+    assert.deepEqual(desenhar(FASE_8), [".......", "P#.#.#D"]);
+  });
+
+  it("libera as rotinas", () => {
+    assert.deepEqual(FASE_8.blocosLiberados, [...FASE_7.blocosLiberados, { tipo: "rotina" }]);
+  });
+
+  it("vence chamando a rotina contornar três vezes", () => {
+    const resultado = jogar(FASE_8, [contornar, { tipo: "repetir", vezes: 3, corpo: [chamarContornar] }]);
+
+    assert.equal(resultado.veredito, "vitoria");
+    assert.deepEqual(resultado.personagem.posicao, { x: 6, y: 1 });
+    assert.equal(resultado.eventos.filter((evento) => evento.tipo === "chamada").length, 3);
+  });
+
+  it("para antes do destino ao chamar a rotina só duas vezes", () => {
+    const resultado = jogar(FASE_8, [contornar, { tipo: "repetir", vezes: 2, corpo: [chamarContornar] }]);
+
+    assert.equal(resultado.veredito, "sem_vitoria");
+    assert.deepEqual(resultado.personagem.posicao, { x: 4, y: 1 });
   });
 });
 
