@@ -50,7 +50,7 @@ export type Veredito =
   | "vida_zerada"
   | "limite_de_passos";
 
-export type Caminho = (number | "entao" | "senao" | "senaoSe")[];
+export type Caminho = (number | "entao" | "senao" | "senaoSe" | "corpo")[];
 
 export type RamoEscolhido =
   | { tipo: "entao" }
@@ -60,7 +60,20 @@ export type RamoEscolhido =
 
 export type Evento =
   | { tipo: "acao"; caminho: Caminho; bloco: Bloco; personagem: Personagem; veredito: Veredito }
-  | { tipo: "ramo"; caminho: Caminho; bloco: NoPrograma; ramo: RamoEscolhido; personagem: Personagem; veredito: Veredito };
+  | { tipo: "ramo"; caminho: Caminho; bloco: NoPrograma; ramo: RamoEscolhido; personagem: Personagem; veredito: Veredito }
+  | {
+      tipo: "laco";
+      caminho: Caminho;
+      bloco: NoPrograma;
+      volta: number;
+      situacao: SituacaoDoLaco;
+      personagem: Personagem;
+      veredito: Veredito;
+    };
+
+export type SituacaoDoLaco = "recomecou" | "terminou" | "interrompido";
+
+export type Aviso = "repeticao_sem_fim";
 
 export interface Fase {
   id: string;
@@ -98,4 +111,5 @@ export interface Resultado {
   veredito: Veredito;
   personagem: Personagem;
   programa: NoPrograma[];
+  aviso?: Aviso;
 }

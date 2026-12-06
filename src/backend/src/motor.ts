@@ -3,6 +3,7 @@ import { casaEm, vizinha } from "./grade.js";
 import { clonarPersonagem } from "./personagem.js";
 import { exigirSensorConsultavel, lerSensor } from "./sensores.js";
 import type {
+  Aviso,
   Bloco,
   Caminho,
   Direcao,
@@ -10,11 +11,13 @@ import type {
   Personagem,
   RamoEscolhido,
   Resultado,
+  SituacaoDoLaco,
   Tentativa,
   Veredito,
 } from "./tipos.js";
 
 type NoSe = Extract<NoPrograma, { tipo: "se" }>;
+type NoEnquanto = Extract<NoPrograma, { tipo: "enquanto" }>;
 
 interface Efeito {
   personagem: Personagem;
@@ -27,6 +30,7 @@ interface Execucao {
   personagem: Personagem;
   passos: number;
   fim: Veredito | null;
+  aviso?: Aviso;
 }
 
 interface Escolha {
@@ -63,6 +67,7 @@ export function executar(tentativa: Tentativa): Resultado {
     veredito,
     personagem: clonarPersonagem(falhou ? tentativa.inicio : execucao.personagem),
     programa: tentativa.programa,
+    ...(execucao.aviso ? { aviso: execucao.aviso } : {}),
   };
 }
 
@@ -83,6 +88,10 @@ function exigirExecutavel(nos: NoPrograma[], talento: string | null): void {
           exigirExecutavel(ramo.entao, talento);
         }
         exigirExecutavel(no.senao ?? [], talento);
+        break;
+      case "enquanto":
+        exigirPerguntaAvaliavel(no.pergunta, talento);
+        exigirExecutavel(no.corpo, talento);
         break;
       default:
         throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
@@ -118,6 +127,9 @@ function executarNo(execucao: Execucao, no: NoPrograma, caminho: Caminho): void 
     case "se":
       executarSe(execucao, no, caminho);
       return;
+    case "enquanto":
+      executarEnquanto(execucao, no, caminho);
+      return;
     default:
       throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
   }
@@ -140,6 +152,31 @@ function executarSe(execucao: Execucao, no: NoSe, caminho: Caminho): void {
   const escolha = escolherRamo(execucao, no);
   registrarRamo(execucao, caminho, no, escolha.ramo);
   executarLista(execucao, escolha.corpo, [...caminho, ...escolha.caminho]);
+}
+
+function executarEnquanto(execucao: Execucao, no: NoEnquanto, caminho: Caminho): void {
+  for (let volta = 1; ; volta += 1) {
+    if (!avaliar(execucao, no.pergunta)) {
+      registrarLaco(execucao, caminho, no, volta, "terminou");
+      return;
+    }
+
+    registrarLaco(execucao, caminho, no, volta, "recomecou");
+    const passosAntes = execucao.passos;
+    executarLista(execucao, no.corpo, [...caminho, "corpo"]);
+
+    if (execucao.fim === "limite_de_passos") {
+      execucao.aviso = "repeticao_sem_fim";
+    }
+    if (execucao.fim) {
+      return;
+    }
+    if (execucao.passos === passosAntes) {
+      execucao.aviso = "repeticao_sem_fim";
+      registrarLaco(execucao, caminho, no, volta, "interrompido", "limite_de_passos");
+      return;
+    }
+  }
 }
 
 function escolherRamo(execucao: Execucao, no: NoSe): Escolha {
@@ -193,6 +230,28 @@ function registrarRamo(execucao: Execucao, caminho: Caminho, no: NoSe, ramo: Ram
     personagem: clonarPersonagem(execucao.personagem),
     veredito: "sem_vitoria",
   });
+}
+
+function registrarLaco(
+  execucao: Execucao,
+  caminho: Caminho,
+  no: NoPrograma,
+  volta: number,
+  situacao: SituacaoDoLaco,
+  veredito: Veredito = "sem_vitoria",
+): void {
+  execucao.eventos.push({
+    tipo: "laco",
+    caminho,
+    bloco: no,
+    volta,
+    situacao,
+    personagem: clonarPersonagem(execucao.personagem),
+    veredito,
+  });
+  if (veredito !== "sem_vitoria") {
+    execucao.fim = veredito;
+  }
 }
 
 function aplicar(bloco: Bloco, personagem: Personagem, tentativa: Tentativa): Efeito {
