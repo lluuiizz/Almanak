@@ -309,7 +309,21 @@ enquanto (não cheguei ao destino?)
         avançar
 ```
 
-Com **Pulso firme**, `ataque` inicial 1 mais `DANO_TALENTO` 1 derruba o guardião num golpe se a fase também oferecer uma poção, ou em dois golpes sem ela. Com **Olhar atento**, o sensor novo evita a armadilha. As duas builds concluem o mapa por caminhos diferentes, e a constante escolhida permanece nas fases posteriores.
+O personagem entra com `vida = 1`. A armadilha fica no caminho de cima e o guardião, que revida com 1 de dano, no caminho de baixo.
+
+Com **Olhar atento**, o programa acima desvia da armadilha pelo caminho de cima. Com **Pulso firme**, o sensor de armadilha não está liberado, e o caminho é o de baixo: `ataque` inicial 1 mais `DANO_TALENTO` 1 soma 2 e derruba o guardião num golpe. Sem o talento, o guardião sobrevive ao primeiro golpe, revida, e a vida chega a 0.
+
+```
+mover-se para baixo
+virar à esquerda
+enquanto (não cheguei ao destino?)
+    se (existe inimigo à frente?)
+        atacar
+    senão
+        avançar
+```
+
+As duas builds concluem o mapa por caminhos diferentes, e a constante escolhida permanece nas fases posteriores.
 
 ### Fase 12 — A encruzilhada
 
