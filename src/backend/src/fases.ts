@@ -31,6 +31,12 @@ const BLOCOS_DA_FASE_5: BlocoLiberado[] = [
   { tipo: "enquanto" },
   { tipo: "nao" },
 ];
+const BLOCOS_DA_FASE_6: BlocoLiberado[] = [
+  ...BLOCOS_DA_FASE_5,
+  { tipo: "atacar" },
+  { tipo: "sensor", nome: "inimigo_frente" },
+  { tipo: "sensor", nome: "destino" },
+];
 
 export const FASE_2: Fase = definirFase({
   id: "fase-2",
@@ -64,6 +70,18 @@ export function criarFase5(semente: number): Fase {
     blocosLiberados: BLOCOS_DA_FASE_5,
     limiteDePassos: 16,
     temNeblina: true,
+  });
+}
+
+export function criarFase6(semente: number): Fase {
+  const corredor = [..."P...D"];
+  corredor[sortear([1, 2, 3], semente)] = "I";
+  return definirFase({
+    id: "fase-6",
+    linhas: [corredor.join("")],
+    legenda: { I: { tipo: "inimigo", resistencia: 1 } },
+    blocosLiberados: BLOCOS_DA_FASE_6,
+    limiteDePassos: 12,
   });
 }
 

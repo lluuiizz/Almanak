@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4, criarFase5 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
@@ -191,6 +191,72 @@ describe("fase 5, o corredor cego", () => {
   });
 });
 
+describe("fase 6, a patrulha", () => {
+  const avancar: Bloco = { tipo: "avancar" };
+  const naoChegou = { tipo: "nao", operando: { tipo: "sensor", nome: "destino" } } as const;
+  const programa: NoPrograma[] = [
+    {
+      tipo: "enquanto",
+      pergunta: naoChegou,
+      corpo: [
+        {
+          tipo: "se",
+          pergunta: { tipo: "sensor", nome: "inimigo_frente" },
+          entao: [{ tipo: "atacar" }],
+          senaoSe: [
+            { pergunta: { tipo: "sensor", nome: "parede_frente" }, entao: [{ tipo: "virar", sentido: "esquerda" }] },
+          ],
+          senao: [avancar],
+        },
+      ],
+    },
+  ];
+
+  it("sorteia o guarda numa casa livre do corredor, nunca no início nem no destino", () => {
+    const desenhos = new Set(SEMENTES.map((semente) => desenhar(criarFase6(semente))[0]));
+
+    assert.deepEqual([...desenhos].sort(), ["P..ID", "P.I.D", "PI..D"]);
+    for (const semente of SEMENTES) {
+      assert.deepEqual(criarFase6(semente), criarFase6(semente));
+    }
+  });
+
+  it("libera o atacar e os sensores de inimigo e de destino", () => {
+    assert.deepEqual(criarFase6(1).blocosLiberados, [
+      ...criarFase5(1).blocosLiberados,
+      { tipo: "atacar" },
+      { tipo: "sensor", nome: "inimigo_frente" },
+      { tipo: "sensor", nome: "destino" },
+    ]);
+  });
+
+  it("vence com o se dentro do enquanto em qualquer casa do guarda", () => {
+    for (const fase of fasesDistintas(criarFase6)) {
+      const resultado = jogar(fase, programa);
+
+      assert.equal(resultado.veredito, "vitoria");
+      assert.deepEqual(resultado.personagem.posicao, { x: 4, y: 0 });
+    }
+  });
+
+  it("encerra contra o guarda ao só avançar", () => {
+    for (const fase of fasesDistintas(criarFase6)) {
+      const resultado = jogar(fase, [{ tipo: "enquanto", pergunta: naoChegou, corpo: [avancar] }]);
+
+      assert.equal(resultado.veredito, "inimigo");
+    }
+  });
+});
+
+function fasesDistintas(criar: (semente: number) => Fase): Fase[] {
+  const porDesenho = new Map<string, Fase>();
+  for (const semente of SEMENTES) {
+    const fase = criar(semente);
+    porDesenho.set(desenhar(fase).join("/"), fase);
+  }
+  return [...porDesenho.values()];
+}
+
 function faseDoCorredor(comprimento: number): Fase {
   const semente = SEMENTES.find((valor) => criarFase5(valor).largura - 2 === comprimento);
   assert.ok(semente !== undefined);
@@ -235,6 +301,8 @@ function simbolo(casa: Casa): string {
       return "D";
     case "portao":
       return casa.aberto ? "g" : "G";
+    case "inimigo":
+      return "I";
     default:
       return ".";
   }
