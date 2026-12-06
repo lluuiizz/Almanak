@@ -40,6 +40,7 @@ interface Execucao {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
   readonly rotinas: ReadonlyMap<string, Rotina>;
+  readonly talento: string | null;
   itemDaVez?: string;
   profundidade: number;
   passos: number;
@@ -54,8 +55,9 @@ interface Escolha {
 }
 
 export function executar(tentativa: Tentativa): Resultado {
+  const talento = tentativa.talento ?? null;
   const rotinas = coletarRotinas(tentativa.programa);
-  exigirExecutavel(tentativa.programa, { talento: tentativa.talento ?? null, dentroDeParaCada: false, rotinas }, true);
+  exigirExecutavel(tentativa.programa, { talento, dentroDeParaCada: false, rotinas }, true);
 
   const execucao: Execucao = {
     tentativa,
@@ -63,6 +65,7 @@ export function executar(tentativa: Tentativa): Resultado {
     personagem: clonarPersonagem(tentativa.inicio),
     mundo: copiarMundo(tentativa),
     rotinas,
+    talento,
     profundidade: 0,
     passos: 0,
     fim: null,

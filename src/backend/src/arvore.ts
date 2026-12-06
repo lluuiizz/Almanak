@@ -18,7 +18,8 @@ export type OperadorComparacao = (typeof OPERADORES_COMPARACAO)[number];
 
 export type Valor =
   | { tipo: "valor"; nome: string }
-  | { tipo: "numero"; valor: number };
+  | { tipo: "numero"; valor: number }
+  | { tipo: "soma"; esquerda: Valor; direita: Valor };
 
 export type Expressao =
   | { tipo: "sensor"; nome: NomeSensor }
@@ -303,6 +304,9 @@ function validarValor(entrada: unknown): Valor {
       );
     }
     return { tipo: "valor", nome: nomeObrigatorio(obj.nome) };
+  }
+  if (tipo === "soma") {
+    return { tipo: "soma", esquerda: validarValor(obj.esquerda), direita: validarValor(obj.direita) };
   }
   throw new ProgramaInvalido("ação no lugar da pergunta");
 }

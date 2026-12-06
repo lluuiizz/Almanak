@@ -35,7 +35,12 @@ export function progressoInicial(): Progresso {
   return { fasesConcluidas: [], talento: null };
 }
 
-export function abrirTentativa(fase: Fase, programa: NoPrograma[], semente: number): Tentativa {
+export function abrirTentativa(
+  fase: Fase,
+  programa: NoPrograma[],
+  semente: number,
+  talento: string | null = null,
+): Tentativa {
   return {
     semente,
     faseId: fase.id,
@@ -45,6 +50,7 @@ export function abrirTentativa(fase: Fase, programa: NoPrograma[], semente: numb
     inicio: clonarPersonagem(fase.inicio),
     limiteDePassos: fase.limiteDePassos,
     programa,
+    talento,
   };
 }
 

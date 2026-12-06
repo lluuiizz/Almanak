@@ -1,11 +1,10 @@
 import { BlocoNaoLiberado, type NomeSensor } from "./arvore.js";
+import { revelaArmadilhas } from "./talentos.js";
 import { bloqueiaPassagem, casaEm, girar, vizinha } from "./grade.js";
 import type { Casa, Mundo, Personagem, TipoCasa } from "./tipos.js";
 
-const TALENTO_QUE_LIBERA_ARMADILHA = "olhar_atento";
-
 export function exigirSensorConsultavel(nome: NomeSensor, talento: string | null): void {
-  if (nome === "armadilha_frente" && talento !== TALENTO_QUE_LIBERA_ARMADILHA) {
+  if (nome === "armadilha_frente" && !revelaArmadilhas(talento)) {
     throw new BlocoNaoLiberado();
   }
 }

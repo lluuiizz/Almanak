@@ -1,11 +1,13 @@
 import { bloqueiaPassagem, casaEm, girar, trocarCasa, vizinha } from "./grade.js";
 import { danoDoItem } from "./itens.js";
+import { danoDoTalento } from "./talentos.js";
 import type { Bloco, Casa, Direcao, Mundo, Personagem, Posicao, Veredito } from "./tipos.js";
 
 export interface Estado {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
   readonly itemDaVez?: string;
+  readonly talento: string | null;
 }
 
 const MOVIMENTO_PARA_OLHAR = {
@@ -39,8 +41,8 @@ export function aplicarAcao(bloco: Bloco, estado: Estado): Veredito | undefined 
   }
 }
 
-export function forcaDoAtaque(personagem: Personagem): number {
-  return personagem.ataque + danoDoItem(personagem.mao);
+export function forcaDoAtaque(personagem: Personagem, talento: string | null): number {
+  return personagem.ataque + danoDoItem(personagem.mao) + danoDoTalento(talento);
 }
 
 function andar({ personagem, mundo }: Estado, direcao: Direcao): Veredito | undefined {
@@ -65,10 +67,10 @@ function andar({ personagem, mundo }: Estado, direcao: Direcao): Veredito | unde
   return undefined;
 }
 
-function atacar({ personagem, mundo }: Estado): void {
+function atacar({ personagem, mundo, talento }: Estado): void {
   const alvo = vizinha(personagem.posicao, personagem.olhar);
   const casa = casaEm(mundo, alvo);
-  const forca = forcaDoAtaque(personagem);
+  const forca = forcaDoAtaque(personagem, talento);
 
   if (casa?.tipo === "inimigo") {
     golpearInimigo(personagem, mundo, alvo, casa, forca);

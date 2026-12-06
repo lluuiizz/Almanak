@@ -1,11 +1,13 @@
 import { ProgramaInvalido, type Expressao, type OperadorComparacao, type Valor } from "./arvore.js";
 import { exigirSensorConsultavel, lerSensor } from "./sensores.js";
+import { danoDoTalento } from "./talentos.js";
 import type { Mundo, Personagem } from "./tipos.js";
 
 export interface Contexto {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
   readonly itemDaVez?: string;
+  readonly talento: string | null;
 }
 
 export interface Restricoes {
@@ -17,6 +19,7 @@ const VALORES: Readonly<Record<string, (contexto: Contexto) => number>> = {
   vida: ({ personagem }) => personagem.vida,
   ataque: ({ personagem }) => personagem.ataque,
   resistencia_porta: ({ mundo }) => resistenciaDaPorta(mundo),
+  DANO_TALENTO: ({ talento }) => danoDoTalento(talento),
 };
 
 const COMPARADORES: Readonly<Record<OperadorComparacao, (a: number, b: number) => boolean>> = {
@@ -75,13 +78,23 @@ export function avaliar(expressao: Expressao, contexto: Contexto): boolean {
 }
 
 function exigirValorConhecido(valor: Valor): void {
-  if (valor.tipo === "valor" && !(valor.nome in VALORES)) {
+  if (valor.tipo === "soma") {
+    exigirValorConhecido(valor.esquerda);
+    exigirValorConhecido(valor.direita);
+  } else if (valor.tipo === "valor" && !(valor.nome in VALORES)) {
     throw new ProgramaInvalido(`valor desconhecido: ${valor.nome}`);
   }
 }
 
 function lerValor(valor: Valor, contexto: Contexto): number {
-  return valor.tipo === "numero" ? valor.valor : VALORES[valor.nome](contexto);
+  switch (valor.tipo) {
+    case "numero":
+      return valor.valor;
+    case "valor":
+      return VALORES[valor.nome](contexto);
+    case "soma":
+      return lerValor(valor.esquerda, contexto) + lerValor(valor.direita, contexto);
+  }
 }
 
 function resistenciaDaPorta(mundo: Mundo): number {
