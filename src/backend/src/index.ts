@@ -8,6 +8,6 @@ export {
   BLOCOS_DA_FASE_1,
   FASE_1,
 } from "./fase1.js";
-export { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8, FASE_9 } from "./fases.js";
+export { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8, FASE_9, criarFase10 } from "./fases.js";
 export { executar } from "./motor.js";
 export type { Bloco, BlocoLiberado, Evento, Fase, Progresso, Resultado, Tentativa, Veredito } from "./tipos.js";

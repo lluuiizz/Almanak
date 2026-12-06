@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8, FASE_9 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8, FASE_9, criarFase10 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
@@ -383,6 +383,85 @@ describe("fase 9, a porta lacrada", () => {
     assert.equal(resultado.eventos.at(-1)?.personagem.vida, 3);
   });
 });
+
+describe("fase 10, o alforje", () => {
+  const avancar: Bloco = { tipo: "avancar" };
+  const naoChegou = { tipo: "nao", operando: { tipo: "sensor", nome: "destino" } } as const;
+  const solucao: NoPrograma[] = [
+    {
+      tipo: "enquanto",
+      pergunta: naoChegou,
+      corpo: [
+        {
+          tipo: "se",
+          pergunta: { tipo: "alforje_contem", item: "chave" },
+          entao: [{ tipo: "usar", item: "chave" }, avancar],
+          senao: [avancar, { tipo: "pegar" }],
+        },
+      ],
+    },
+  ];
+
+  it("sorteia o espaço da chave e completa a fileira com tocha, pedra e poção", () => {
+    const fileiras = new Set(SEMENTES.map((semente) => itensDoCorredor(criarFase10(semente)).join(",")));
+
+    assert.deepEqual([...fileiras].sort(), [
+      "chave,tocha,pedra,pocao",
+      "tocha,chave,pedra,pocao",
+      "tocha,pedra,chave,pocao",
+      "tocha,pedra,pocao,chave",
+    ]);
+    for (const semente of SEMENTES) {
+      assert.deepEqual(criarFase10(semente), criarFase10(semente));
+    }
+  });
+
+  it("põe a porta trancada entre a fileira e o destino e dá um alforje de quatro espaços", () => {
+    const fase = criarFase10(1);
+
+    assert.deepEqual(desenhar(fase), ["PiiiiTD"]);
+    assert.equal(casaEm(fase, 5, 0).tipo, "porta");
+    assert.deepEqual(fase.inicio.alforje, []);
+    assert.equal(fase.inicio.capacidadeDoAlforje, 4);
+  });
+
+  it("libera usar e a pergunta sobre o alforje", () => {
+    assert.deepEqual(criarFase10(1).blocosLiberados, [
+      ...FASE_9.blocosLiberados,
+      { tipo: "usar" },
+      { tipo: "alforje_contem" },
+    ]);
+  });
+
+  it("vence com a solução do README em qualquer espaço da chave", () => {
+    for (const fase of fasesDistintasPorItens()) {
+      const resultado = jogar(fase, solucao);
+
+      assert.equal(resultado.veredito, "vitoria");
+      assert.equal(resultado.personagem.alforje.includes("chave"), false);
+    }
+  });
+
+  it("não atravessa a porta sem usar a chave", () => {
+    const semChave: NoPrograma[] = [{ tipo: "enquanto", pergunta: naoChegou, corpo: [avancar, { tipo: "pegar" }] }];
+    const resultado = jogar(criarFase10(1), semChave);
+
+    assert.equal(resultado.veredito, "parede");
+  });
+});
+
+function fasesDistintasPorItens(): Fase[] {
+  const porFileira = new Map<string, Fase>();
+  for (const semente of SEMENTES) {
+    const fase = criarFase10(semente);
+    porFileira.set(itensDoCorredor(fase).join(","), fase);
+  }
+  return [...porFileira.values()];
+}
+
+function itensDoCorredor(fase: Fase): string[] {
+  return fase.casas.filter((casa) => casa.tipo === "item").map((casa) => casa.conteudo ?? "");
+}
 
 function casaEm(fase: Fase, x: number, y: number): Casa {
   return fase.casas[y * fase.largura + x];
