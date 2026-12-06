@@ -244,4 +244,5 @@ O motor e a API aplicam o seguinte. O banco guarda o resultado. Não é uma cons
 
 - `src/database/init/01-schema.sql` cria a extensão `pgcrypto`, os enums, as tabelas e os índices.
 - `src/database/init/02-seeds.sql` carrega os dois talentos, o jogador local e a fase 1.
-- O Compose monta essa pasta em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio.
+- `src/database/init/03-migracao-fases-enunciado-dica.sql` aplica de forma idempotente as colunas `enunciado` e `dica` na tabela `fases` e atualiza os textos da fase 1 sem apagar tentativas nem progresso.
+- O Compose monta essa pasta em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio; para volumes já inicializados, o backend executa `migrarBancoSeNecessario` na subida.

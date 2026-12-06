@@ -301,6 +301,20 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
     definirTalento(valor) {
       talento = valor;
     },
+    adicionarFase(fase) {
+      const indice = fases.findIndex((item) => item.id === fase.id);
+      if (indice >= 0) {
+        fases[indice] = clonarFase(fase);
+      } else {
+        fases.push(clonarFase(fase));
+      }
+    },
+    removerFase(id) {
+      const indice = fases.findIndex((item) => item.id === id);
+      if (indice >= 0) {
+        fases.splice(indice, 1);
+      }
+    },
     async listarFases() {
       return fases.map(clonarFase);
     },
@@ -365,6 +379,8 @@ export interface RepositorioMemoria extends Repositorio {
   tentativas: TentativaRegistro[];
   execucoes: { id: string; tentativaId: string; resultado: Resultado }[];
   definirTalento(valor: string | null): void;
+  adicionarFase(fase: FaseRegistro): void;
+  removerFase(id: string): void;
 }
 
 function mapearFase(row: FaseRow): FaseRegistro {

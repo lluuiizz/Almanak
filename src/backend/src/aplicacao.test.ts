@@ -55,7 +55,7 @@ describe("API da fase 1", { concurrency: false }, () => {
 
     // Adiciona temporariamente uma fase sem dica no repositório de memória para testar serialização com null
     const repoFases = await repo.listarFases();
-    const faseSemDica = {
+    repo.adicionarFase({
       ...repoFases[0],
       id: "fase-sem-dica",
       ordem: 2,
@@ -63,19 +63,17 @@ describe("API da fase 1", { concurrency: false }, () => {
       enunciado: "Enunciado teste",
       dica: null,
       temNeblina: true,
-    };
-    (repo as any).listarFases = async () => [repoFases[0], faseSemDica];
-    (repo as any).buscarFase = async (id: string) => (id === "fase-sem-dica" ? faseSemDica : repoFases[0]);
+    });
 
-    const respostaSemDica = await pedir(porta, "GET", "/fases/fase-sem-dica");
-    assert.equal(respostaSemDica.status, 200);
-    assert.equal(respostaSemDica.json.dica, null);
-    assert.equal(respostaSemDica.json.temNeblina, true);
-    assert.equal(respostaSemDica.json.enunciado, "Enunciado teste");
-
-    // Restaura métodos do repo
-    (repo as any).listarFases = async () => repoFases;
-    (repo as any).buscarFase = async (id: string) => (id === "fase-1" ? repoFases[0] : null);
+    try {
+      const respostaSemDica = await pedir(porta, "GET", "/fases/fase-sem-dica");
+      assert.equal(respostaSemDica.status, 200);
+      assert.equal(respostaSemDica.json.dica, null);
+      assert.equal(respostaSemDica.json.temNeblina, true);
+      assert.equal(respostaSemDica.json.enunciado, "Enunciado teste");
+    } finally {
+      repo.removerFase("fase-sem-dica");
+    }
   });
 
   it("abre a tentativa com semente, estado inicial e temNeblina visíveis", async () => {
