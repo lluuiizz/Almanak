@@ -240,4 +240,20 @@ O motor e a API aplicam o seguinte. O banco guarda o resultado. Não é uma cons
 
 - `src/database/init/01-schema.sql` cria a extensão `pgcrypto`, os enums, as tabelas e os índices.
 - `src/database/init/02-seeds.sql` carrega os dois talentos, o jogador local e a fase 1.
-- O Compose monta essa pasta em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio.
+- `src/database/scripts/backup.sh` gera dumps `.sql` completos do banco (via container `almanak-db` ou `pg_dump` local) em `src/database/backups/`.
+- `src/database/scripts/restore.sh` restaura um arquivo `.sql` gerado pelo backup (aceita `--yes` para execução não interativa).
+- `src/database/scripts/export-etl.sh` exporta todas as tabelas em `.csv` com cabeçalho UTF-8 como base para rotinas de extração e pipelines de ETL.
+- O Compose monta `src/database/init` em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio.
+
+### Exemplos de backup, restore e exportação
+
+```bash
+# Gerar backup com timestamp em src/database/backups/
+./src/database/scripts/backup.sh
+
+# Restaurar um backup específico
+./src/database/scripts/restore.sh src/database/backups/almanak_YYYYMMDD_HHMMSS.sql --yes
+
+# Exportar tabelas em CSV para análise/ETL
+./src/database/scripts/export-etl.sh
+```
