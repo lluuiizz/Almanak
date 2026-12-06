@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
@@ -245,6 +245,41 @@ describe("fase 6, a patrulha", () => {
 
       assert.equal(resultado.veredito, "inimigo");
     }
+  });
+});
+
+describe("fase 7, a escada", () => {
+  const cima: Bloco = { tipo: "mover", direcao: "cima" };
+  const degrau = [direita, direita, cima];
+
+  it("desenha o motivo de dois passos à direita e um para cima, três vezes", () => {
+    assert.deepEqual(desenhar(FASE_7), ["######D", "####...", "##...##", "P..####"]);
+  });
+
+  it("libera o repetir", () => {
+    assert.deepEqual(FASE_7.blocosLiberados, [...criarFase6(1).blocosLiberados, { tipo: "repetir" }]);
+  });
+
+  it("vence repetindo três vezes o degrau", () => {
+    const resultado = jogar(FASE_7, [{ tipo: "repetir", vezes: 3, corpo: degrau }]);
+
+    assert.equal(resultado.veredito, "vitoria");
+    assert.deepEqual(resultado.personagem.posicao, { x: 6, y: 0 });
+  });
+
+  it("também conclui com enquanto não chegou ao destino", () => {
+    const resultado = jogar(FASE_7, [
+      { tipo: "enquanto", pergunta: { tipo: "nao", operando: { tipo: "sensor", nome: "destino" } }, corpo: degrau },
+    ]);
+
+    assert.equal(resultado.veredito, "vitoria");
+  });
+
+  it("bate na parede com avançar depois de subir, porque o olhar passa a ser o norte", () => {
+    const avancar: Bloco = { tipo: "avancar" };
+    const resultado = jogar(FASE_7, [{ tipo: "repetir", vezes: 3, corpo: [avancar, avancar, cima] }]);
+
+    assert.equal(resultado.veredito, "parede");
   });
 });
 
