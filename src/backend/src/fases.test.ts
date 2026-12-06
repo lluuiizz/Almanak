@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4, criarFase5 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
@@ -130,6 +130,72 @@ describe("fase 4, o portão", () => {
     assert.equal(resultado.veredito, "parede");
   });
 });
+
+describe("fase 5, o corredor cego", () => {
+  const avancar: Bloco = { tipo: "avancar" };
+  const virarDireita: Bloco = { tipo: "virar", sentido: "direita" };
+  const programa: NoPrograma[] = [
+    { tipo: "enquanto", pergunta: { tipo: "nao", operando: { tipo: "sensor", nome: "parede_frente" } }, corpo: [avancar] },
+    virarDireita,
+    avancar,
+  ];
+
+  it("sorteia um corredor de 4, 7 ou 9 passos terminando em parede, com o destino após a curva", () => {
+    const comprimentos = new Set(SEMENTES.map((semente) => criarFase5(semente).largura - 2));
+
+    assert.deepEqual([...comprimentos].sort((a, b) => a - b), [4, 7, 9]);
+    assert.deepEqual(desenhar(faseDoCorredor(4)), ["P....#", "####D#"]);
+  });
+
+  it("repete o mesmo corredor para a mesma semente e cobre o mapa de neblina", () => {
+    for (const semente of SEMENTES) {
+      assert.deepEqual(criarFase5(semente), criarFase5(semente));
+      assert.equal(criarFase5(semente).temNeblina, true);
+    }
+  });
+
+  it("libera o enquanto, o não, o avançar e os giros", () => {
+    assert.deepEqual(criarFase5(1).blocosLiberados, [
+      ...criarFase4(1).blocosLiberados,
+      { tipo: "virar", sentido: "esquerda" },
+      { tipo: "virar", sentido: "direita" },
+      { tipo: "avancar" },
+      { tipo: "enquanto" },
+      { tipo: "nao" },
+    ]);
+  });
+
+  it("vence com a solução do README em qualquer comprimento", () => {
+    for (const comprimento of [4, 7, 9]) {
+      const resultado = jogar(faseDoCorredor(comprimento), programa);
+
+      assert.equal(resultado.veredito, "vitoria");
+      assert.deepEqual(resultado.personagem.posicao, { x: comprimento, y: 1 });
+    }
+  });
+
+  it("falha ao contar os passos na mão quando o corredor muda", () => {
+    const contado = [avancar, avancar, avancar, avancar, virarDireita, avancar];
+
+    assert.equal(jogar(faseDoCorredor(4), contado).veredito, "vitoria");
+    assert.equal(jogar(faseDoCorredor(7), contado).veredito, "parede");
+  });
+
+  it("encerra no limite de passos com o aviso quando a condição nunca fica falsa", () => {
+    const resultado = jogar(faseDoCorredor(4), [
+      { tipo: "enquanto", pergunta: { tipo: "nao", operando: { tipo: "sensor", nome: "destino" } }, corpo: [virarDireita] },
+    ]);
+
+    assert.equal(resultado.veredito, "limite_de_passos");
+    assert.equal(resultado.aviso, "repeticao_sem_fim");
+  });
+});
+
+function faseDoCorredor(comprimento: number): Fase {
+  const semente = SEMENTES.find((valor) => criarFase5(valor).largura - 2 === comprimento);
+  assert.ok(semente !== undefined);
+  return criarFase5(semente);
+}
 
 function faseComPortao(aberto: boolean): Fase {
   const semente = SEMENTES.find((valor) => casaDoPortao(criarFase4(valor)).aberto === aberto);

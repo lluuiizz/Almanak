@@ -11,6 +11,7 @@ interface Molde {
   blocosLiberados: BlocoLiberado[];
   limiteDePassos: number;
   personagem?: Partial<Omit<Personagem, "posicao">>;
+  temNeblina?: boolean;
 }
 
 const LEGENDA_BASE: Legenda = {
@@ -22,6 +23,14 @@ const LEGENDA_BASE: Legenda = {
 
 const BLOCOS_DA_FASE_3: BlocoLiberado[] = [...MOVIMENTOS, { tipo: "se" }, { tipo: "sensor", nome: "parede_frente" }];
 const BLOCOS_DA_FASE_4: BlocoLiberado[] = [...BLOCOS_DA_FASE_3, { tipo: "senao" }];
+const BLOCOS_DA_FASE_5: BlocoLiberado[] = [
+  ...BLOCOS_DA_FASE_4,
+  { tipo: "virar", sentido: "esquerda" },
+  { tipo: "virar", sentido: "direita" },
+  { tipo: "avancar" },
+  { tipo: "enquanto" },
+  { tipo: "nao" },
+];
 
 export const FASE_2: Fase = definirFase({
   id: "fase-2",
@@ -47,6 +56,17 @@ export function criarFase4(semente: number): Fase {
   });
 }
 
+export function criarFase5(semente: number): Fase {
+  const comprimento = sortear([4, 7, 9], semente);
+  return definirFase({
+    id: "fase-5",
+    linhas: [`P${".".repeat(comprimento)}#`, `${"#".repeat(comprimento)}D#`],
+    blocosLiberados: BLOCOS_DA_FASE_5,
+    limiteDePassos: 16,
+    temNeblina: true,
+  });
+}
+
 function definirFase(molde: Molde): Fase {
   const { largura, altura, casas, inicio } = planta(molde.linhas, { ...LEGENDA_BASE, ...molde.legenda });
   return {
@@ -58,6 +78,7 @@ function definirFase(molde: Molde): Fase {
     inicio: { posicao: inicio, olhar: "leste", vida: 1, ataque: 1, alforje: [], ...molde.personagem },
     limiteDePassos: molde.limiteDePassos,
     condicaoDeVitoria: "chegar_no_destino",
+    ...(molde.temNeblina ? { temNeblina: true } : {}),
   };
 }
 

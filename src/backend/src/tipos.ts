@@ -47,7 +47,13 @@ export type Bloco =
   | { tipo: "usar"; item?: string }
   | { tipo: "equipar"; item?: string };
 
-export type BlocoLiberado = Bloco | { tipo: "se" } | { tipo: "senao" } | { tipo: "sensor"; nome: NomeSensor };
+export type BlocoLiberado =
+  | Bloco
+  | { tipo: "se" }
+  | { tipo: "senao" }
+  | { tipo: "enquanto" }
+  | { tipo: "nao" }
+  | { tipo: "sensor"; nome: NomeSensor };
 
 export type Veredito =
   | "sem_vitoria"
@@ -101,6 +107,7 @@ export interface Fase {
   inicio: Personagem;
   limiteDePassos: number;
   condicaoDeVitoria: "chegar_no_destino";
+  temNeblina?: boolean;
 }
 
 export interface Mundo {
