@@ -6,6 +6,7 @@ export const SENSORES = [
   "item_aqui",
   "destino",
   "armadilha_frente",
+  "passagem_esquerda",
 ] as const;
 
 export const CONSTANTES = ["DANO_TALENTO"] as const;

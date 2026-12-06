@@ -1,5 +1,7 @@
 import type { Casa, Direcao, Mundo, Posicao } from "./tipos.js";
 
+const ORDEM: Direcao[] = ["norte", "leste", "sul", "oeste"];
+
 const PASSO: Record<Direcao, Posicao> = {
   norte: { x: 0, y: -1 },
   leste: { x: 1, y: 0 },
@@ -26,4 +28,12 @@ export function trocarCasa(mundo: Mundo, posicao: Posicao, casa: Casa): void {
 
 export function copiarMundo(mundo: Mundo): Mundo {
   return { largura: mundo.largura, altura: mundo.altura, casas: mundo.casas.map((casa) => ({ ...casa })) };
+}
+
+export function girar(olhar: Direcao, giro: number): Direcao {
+  return ORDEM[(ORDEM.indexOf(olhar) + giro + ORDEM.length) % ORDEM.length];
+}
+
+export function bloqueiaPassagem(casa: Casa): boolean {
+  return casa.tipo === "parede" || casa.tipo === "porta";
 }

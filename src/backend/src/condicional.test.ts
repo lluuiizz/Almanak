@@ -164,7 +164,6 @@ describe("condicional se / senão", () => {
       { tipo: "rotina", nome: "volta", corpo: [direita] },
       { tipo: "chamar", nome: "volta" },
       { tipo: "valor", nome: "vida", escrita: true },
-      { tipo: "se", pergunta: { tipo: "nao", operando: parede }, entao: [direita] },
     ];
 
     for (const no of naoExecutaveis) {

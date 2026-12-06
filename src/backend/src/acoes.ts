@@ -1,4 +1,4 @@
-import { casaEm, trocarCasa, vizinha } from "./grade.js";
+import { bloqueiaPassagem, casaEm, girar, trocarCasa, vizinha } from "./grade.js";
 import { danoDoItem } from "./itens.js";
 import type { Bloco, Casa, Direcao, Mundo, Personagem, Posicao, Veredito } from "./tipos.js";
 
@@ -6,8 +6,6 @@ export interface Estado {
   readonly personagem: Personagem;
   readonly mundo: Mundo;
 }
-
-const ORDEM: Direcao[] = ["norte", "leste", "sul", "oeste"];
 
 const MOVIMENTO_PARA_OLHAR = {
   cima: "norte",
@@ -60,10 +58,6 @@ function andar({ personagem, mundo }: Estado, direcao: Direcao): Veredito | unde
   return undefined;
 }
 
-function bloqueiaPassagem(casa: Casa): boolean {
-  return casa.tipo === "parede" || casa.tipo === "porta";
-}
-
 function atacar({ personagem, mundo }: Estado): void {
   const alvo = vizinha(personagem.posicao, personagem.olhar);
   const casa = casaEm(mundo, alvo);
@@ -97,8 +91,4 @@ function pegar({ personagem, mundo }: Estado): void {
   }
   personagem.ataque += danoDoItem(casa.conteudo);
   trocarCasa(mundo, personagem.posicao, { tipo: "vazio" });
-}
-
-function girar(olhar: Direcao, giro: number): Direcao {
-  return ORDEM[(ORDEM.indexOf(olhar) + giro + ORDEM.length) % ORDEM.length];
 }

@@ -31,8 +31,14 @@ export function exigirAvaliavel(expressao: Expressao, talento: string | null): v
       exigirValorConhecido(expressao.esquerda);
       exigirValorConhecido(expressao.direita);
       return;
-    default:
-      throw new ProgramaInvalido(`o motor ainda não avalia ${expressao.tipo}`);
+    case "nao":
+      exigirAvaliavel(expressao.operando, talento);
+      return;
+    case "e":
+    case "ou":
+      exigirAvaliavel(expressao.esquerda, talento);
+      exigirAvaliavel(expressao.direita, talento);
+      return;
   }
 }
 
@@ -42,8 +48,12 @@ export function avaliar(expressao: Expressao, contexto: Contexto): boolean {
       return lerSensor(expressao.nome, contexto.personagem, contexto.mundo);
     case "comparacao":
       return COMPARADORES[expressao.operador](lerValor(expressao.esquerda, contexto), lerValor(expressao.direita, contexto));
-    default:
-      throw new ProgramaInvalido(`o motor ainda não avalia ${expressao.tipo}`);
+    case "nao":
+      return !avaliar(expressao.operando, contexto);
+    case "e":
+      return avaliar(expressao.esquerda, contexto) && avaliar(expressao.direita, contexto);
+    case "ou":
+      return avaliar(expressao.esquerda, contexto) || avaliar(expressao.direita, contexto);
   }
 }
 
