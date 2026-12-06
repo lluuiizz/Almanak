@@ -1,13 +1,14 @@
-import { ProgramaInvalido, type Expressao, type NoPrograma } from "./arvore.js";
-import { casaEm, vizinha } from "./grade.js";
+import { aplicarAcao } from "./acoes.js";
+import { ProgramaInvalido, type NoPrograma } from "./arvore.js";
+import { avaliar, exigirAvaliavel } from "./expressoes.js";
+import { copiarMundo } from "./grade.js";
 import { clonarPersonagem } from "./personagem.js";
-import { exigirSensorConsultavel, lerSensor } from "./sensores.js";
 import type {
   Aviso,
   Bloco,
   Caminho,
-  Direcao,
   Evento,
+  Mundo,
   Personagem,
   RamoEscolhido,
   Resultado,
@@ -20,15 +21,11 @@ type NoSe = Extract<NoPrograma, { tipo: "se" }>;
 type NoEnquanto = Extract<NoPrograma, { tipo: "enquanto" }>;
 type NoRepetir = Extract<NoPrograma, { tipo: "repetir" }>;
 
-interface Efeito {
-  personagem: Personagem;
-  veredito?: Veredito;
-}
-
 interface Execucao {
   readonly tentativa: Tentativa;
   readonly eventos: Evento[];
-  personagem: Personagem;
+  readonly personagem: Personagem;
+  readonly mundo: Mundo;
   passos: number;
   fim: Veredito | null;
   aviso?: Aviso;
@@ -40,15 +37,6 @@ interface Escolha {
   caminho: Caminho;
 }
 
-const ORDEM: Direcao[] = ["norte", "leste", "sul", "oeste"];
-
-const MOVIMENTO_PARA_OLHAR = {
-  cima: "norte",
-  direita: "leste",
-  baixo: "sul",
-  esquerda: "oeste",
-} as const;
-
 export function executar(tentativa: Tentativa): Resultado {
   exigirExecutavel(tentativa.programa, tentativa.talento ?? null);
 
@@ -56,6 +44,7 @@ export function executar(tentativa: Tentativa): Resultado {
     tentativa,
     eventos: [],
     personagem: clonarPersonagem(tentativa.inicio),
+    mundo: copiarMundo(tentativa),
     passos: 0,
     fim: null,
   };
@@ -82,16 +71,16 @@ function exigirExecutavel(nos: NoPrograma[], talento: string | null): void {
       case "pegar":
         break;
       case "se":
-        exigirPerguntaAvaliavel(no.pergunta, talento);
+        exigirAvaliavel(no.pergunta, talento);
         exigirExecutavel(no.entao, talento);
         for (const ramo of no.senaoSe ?? []) {
-          exigirPerguntaAvaliavel(ramo.pergunta, talento);
+          exigirAvaliavel(ramo.pergunta, talento);
           exigirExecutavel(ramo.entao, talento);
         }
         exigirExecutavel(no.senao ?? [], talento);
         break;
       case "enquanto":
-        exigirPerguntaAvaliavel(no.pergunta, talento);
+        exigirAvaliavel(no.pergunta, talento);
         exigirExecutavel(no.corpo, talento);
         break;
       case "repetir":
@@ -101,13 +90,6 @@ function exigirExecutavel(nos: NoPrograma[], talento: string | null): void {
         throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
     }
   }
-}
-
-function exigirPerguntaAvaliavel(pergunta: Expressao, talento: string | null): void {
-  if (pergunta.tipo !== "sensor") {
-    throw new ProgramaInvalido(`o motor ainda não avalia ${pergunta.tipo}`);
-  }
-  exigirSensorConsultavel(pergunta.nome, talento);
 }
 
 function executarLista(execucao: Execucao, nos: NoPrograma[], caminho: Caminho): void {
@@ -150,9 +132,8 @@ function executarAcao(execucao: Execucao, bloco: Bloco, caminho: Caminho): void 
   }
 
   execucao.passos += 1;
-  const efeito = aplicar(bloco, execucao.personagem, execucao.tentativa);
-  execucao.personagem = efeito.personagem;
-  registrarAcao(execucao, caminho, bloco, efeito.veredito ?? "sem_vitoria");
+  const veredito = aplicarAcao(bloco, execucao) ?? (execucao.personagem.vida <= 0 ? "vida_zerada" : "sem_vitoria");
+  registrarAcao(execucao, caminho, bloco, veredito);
 }
 
 function executarSe(execucao: Execucao, no: NoSe, caminho: Caminho): void {
@@ -163,7 +144,7 @@ function executarSe(execucao: Execucao, no: NoSe, caminho: Caminho): void {
 
 function executarEnquanto(execucao: Execucao, no: NoEnquanto, caminho: Caminho): void {
   for (let volta = 1; ; volta += 1) {
-    if (!avaliar(execucao, no.pergunta)) {
+    if (!avaliar(no.pergunta, execucao)) {
       registrarLaco(execucao, caminho, no, volta, "terminou");
       return;
     }
@@ -198,12 +179,12 @@ function executarRepetir(execucao: Execucao, no: NoRepetir, caminho: Caminho): v
 }
 
 function escolherRamo(execucao: Execucao, no: NoSe): Escolha {
-  if (avaliar(execucao, no.pergunta)) {
+  if (avaliar(no.pergunta, execucao)) {
     return { ramo: { tipo: "entao" }, corpo: no.entao, caminho: ["entao"] };
   }
 
   for (const [indice, ramo] of (no.senaoSe ?? []).entries()) {
-    if (avaliar(execucao, ramo.pergunta)) {
+    if (avaliar(ramo.pergunta, execucao)) {
       return { ramo: { tipo: "senaoSe", indice }, corpo: ramo.entao, caminho: ["senaoSe", indice, "entao"] };
     }
   }
@@ -213,13 +194,6 @@ function escolherRamo(execucao: Execucao, no: NoSe): Escolha {
   }
 
   return { ramo: { tipo: "nenhum" }, corpo: [], caminho: [] };
-}
-
-function avaliar(execucao: Execucao, pergunta: Expressao): boolean {
-  if (pergunta.tipo !== "sensor") {
-    throw new ProgramaInvalido(`o motor ainda não avalia ${pergunta.tipo}`);
-  }
-  return lerSensor(pergunta.nome, execucao.personagem, execucao.tentativa);
 }
 
 function interrupcaoAntesDoPasso(execucao: Execucao): Veredito | null {
@@ -234,9 +208,7 @@ function interrupcaoAntesDoPasso(execucao: Execucao): Veredito | null {
 
 function registrarAcao(execucao: Execucao, caminho: Caminho, bloco: Bloco, veredito: Veredito): void {
   execucao.eventos.push({ tipo: "acao", caminho, bloco, personagem: clonarPersonagem(execucao.personagem), veredito });
-  if (veredito !== "sem_vitoria") {
-    execucao.fim = veredito;
-  }
+  encerrarSeDecidido(execucao, veredito);
 }
 
 function registrarRamo(execucao: Execucao, caminho: Caminho, no: NoSe, ramo: RamoEscolhido): void {
@@ -267,45 +239,11 @@ function registrarLaco(
     personagem: clonarPersonagem(execucao.personagem),
     veredito,
   });
+  encerrarSeDecidido(execucao, veredito);
+}
+
+function encerrarSeDecidido(execucao: Execucao, veredito: Veredito): void {
   if (veredito !== "sem_vitoria") {
     execucao.fim = veredito;
   }
-}
-
-function aplicar(bloco: Bloco, personagem: Personagem, tentativa: Tentativa): Efeito {
-  switch (bloco.tipo) {
-    case "mover":
-      return andar(personagem, MOVIMENTO_PARA_OLHAR[bloco.direcao], tentativa);
-    case "virar":
-      return { personagem: { ...clonarPersonagem(personagem), olhar: girar(personagem.olhar, bloco.sentido) } };
-    case "avancar":
-      return andar(personagem, personagem.olhar, tentativa);
-    case "atacar":
-    case "pegar":
-      return { personagem: clonarPersonagem(personagem) };
-  }
-}
-
-function andar(personagem: Personagem, direcao: Direcao, tentativa: Tentativa): Efeito {
-  const alvo = vizinha(personagem.posicao, direcao);
-  const virado = { ...clonarPersonagem(personagem), olhar: direcao };
-  const casa = casaEm(tentativa, alvo);
-
-  if (casa === null || casa.tipo === "parede") {
-    return { personagem: virado, veredito: "parede" };
-  }
-  if (casa.tipo === "inimigo") {
-    return { personagem: virado, veredito: "inimigo" };
-  }
-
-  const avancou = { ...virado, posicao: alvo };
-  if (casa.tipo === "destino") {
-    return { personagem: avancou, veredito: "vitoria" };
-  }
-  return { personagem: avancou };
-}
-
-function girar(olhar: Direcao, sentido: "esquerda" | "direita"): Direcao {
-  const giro = sentido === "direita" ? 1 : -1;
-  return ORDEM[(ORDEM.indexOf(olhar) + giro + ORDEM.length) % ORDEM.length];
 }

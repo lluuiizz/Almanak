@@ -18,6 +18,7 @@ export interface Casa {
   resistencia?: number;
   dano?: number;
   conteudo?: string;
+  liberaDestino?: boolean;
 }
 
 export interface Posicao {

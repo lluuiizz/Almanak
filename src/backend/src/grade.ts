@@ -19,3 +19,11 @@ export function dentro(mundo: Mundo, posicao: Posicao): boolean {
 export function casaEm(mundo: Mundo, posicao: Posicao): Casa | null {
   return dentro(mundo, posicao) ? mundo.casas[posicao.y * mundo.largura + posicao.x] : null;
 }
+
+export function trocarCasa(mundo: Mundo, posicao: Posicao, casa: Casa): void {
+  mundo.casas[posicao.y * mundo.largura + posicao.x] = casa;
+}
+
+export function copiarMundo(mundo: Mundo): Mundo {
+  return { largura: mundo.largura, altura: mundo.altura, casas: mundo.casas.map((casa) => ({ ...casa })) };
+}
