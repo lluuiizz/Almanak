@@ -340,7 +340,7 @@ function nomeObrigatorio(entrada: unknown): string {
 }
 
 function vezesInteiras(entrada: unknown): number {
-  if (typeof entrada !== "number" || !Number.isInteger(entrada) || entrada < 1) {
+  if (typeof entrada !== "number" || !Number.isInteger(entrada) || entrada < 0) {
     throw new ProgramaInvalido("repetir exige um número inteiro de vezes");
   }
   return entrada;

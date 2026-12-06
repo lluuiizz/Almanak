@@ -18,6 +18,7 @@ import type {
 
 type NoSe = Extract<NoPrograma, { tipo: "se" }>;
 type NoEnquanto = Extract<NoPrograma, { tipo: "enquanto" }>;
+type NoRepetir = Extract<NoPrograma, { tipo: "repetir" }>;
 
 interface Efeito {
   personagem: Personagem;
@@ -93,6 +94,9 @@ function exigirExecutavel(nos: NoPrograma[], talento: string | null): void {
         exigirPerguntaAvaliavel(no.pergunta, talento);
         exigirExecutavel(no.corpo, talento);
         break;
+      case "repetir":
+        exigirExecutavel(no.corpo, talento);
+        break;
       default:
         throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
     }
@@ -129,6 +133,9 @@ function executarNo(execucao: Execucao, no: NoPrograma, caminho: Caminho): void 
       return;
     case "enquanto":
       executarEnquanto(execucao, no, caminho);
+      return;
+    case "repetir":
+      executarRepetir(execucao, no, caminho);
       return;
     default:
       throw new ProgramaInvalido(`o motor ainda não executa ${no.tipo}`);
@@ -177,6 +184,17 @@ function executarEnquanto(execucao: Execucao, no: NoEnquanto, caminho: Caminho):
       return;
     }
   }
+}
+
+function executarRepetir(execucao: Execucao, no: NoRepetir, caminho: Caminho): void {
+  for (let volta = 1; volta <= no.vezes; volta += 1) {
+    registrarLaco(execucao, caminho, no, volta, "recomecou");
+    executarLista(execucao, no.corpo, [...caminho, "corpo"]);
+    if (execucao.fim) {
+      return;
+    }
+  }
+  registrarLaco(execucao, caminho, no, no.vezes + 1, "terminou");
 }
 
 function escolherRamo(execucao: Execucao, no: NoSe): Escolha {
