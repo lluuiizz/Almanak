@@ -26,6 +26,8 @@ export function aplicarAcao(bloco: Bloco, estado: Estado): Veredito | undefined 
       return undefined;
     case "avancar":
       return andar(estado, estado.personagem.olhar);
+    case "recuar":
+      return andar(estado, girar(estado.personagem.olhar, 2));
     case "atacar":
       atacar(estado);
       return undefined;

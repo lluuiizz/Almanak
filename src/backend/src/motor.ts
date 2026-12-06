@@ -103,6 +103,7 @@ function exigirExecutavel(nos: NoPrograma[], validacao: Validacao, naFolhaPrinci
       case "mover":
       case "virar":
       case "avancar":
+      case "recuar":
       case "atacar":
       case "pegar":
         break;
@@ -162,6 +163,7 @@ function executarNo(execucao: Execucao, no: NoPrograma, caminho: Caminho): void 
     case "mover":
     case "virar":
     case "avancar":
+    case "recuar":
     case "atacar":
     case "pegar":
     case "usar":

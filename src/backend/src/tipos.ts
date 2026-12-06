@@ -42,6 +42,7 @@ export type Bloco =
   | { tipo: "mover"; direcao: "esquerda" | "direita" | "cima" | "baixo" }
   | { tipo: "virar"; sentido: "esquerda" | "direita" }
   | { tipo: "avancar" }
+  | { tipo: "recuar" }
   | { tipo: "atacar" }
   | { tipo: "pegar" }
   | { tipo: "usar"; item?: string }
@@ -53,6 +54,8 @@ export type BlocoLiberado =
   | { tipo: "senao" }
   | { tipo: "enquanto" }
   | { tipo: "nao" }
+  | { tipo: "e" }
+  | { tipo: "ou" }
   | { tipo: "repetir" }
   | { tipo: "rotina" }
   | { tipo: "valor"; nome: string }

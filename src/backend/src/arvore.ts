@@ -68,7 +68,7 @@ export class BlocoNaoLiberado extends Error {
   }
 }
 
-const TIPOS_ACAO = new Set(["mover", "virar", "avancar", "atacar", "pegar", "usar", "equipar"]);
+const TIPOS_ACAO = new Set(["mover", "virar", "avancar", "atacar", "pegar", "usar", "equipar", "recuar"]);
 
 export function validarPrograma(entrada: unknown): NoPrograma[] {
   if (!Array.isArray(entrada)) {
@@ -193,6 +193,9 @@ function validarAcao(obj: Record<string, unknown>, tipo: string): Bloco {
 
   if (tipo === "avancar") {
     return { tipo: "avancar" };
+  }
+  if (tipo === "recuar") {
+    return { tipo: "recuar" };
   }
   if (tipo === "atacar") {
     return { tipo: "atacar" };

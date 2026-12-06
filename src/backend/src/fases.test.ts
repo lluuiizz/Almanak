@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BlocoNaoLiberado, type NoPrograma } from "./arvore.js";
+import { BlocoNaoLiberado, validarPrograma, type Expressao, type NoPrograma } from "./arvore.js";
 import { abrirTentativa } from "./fase1.js";
 import {
   FASE_2,
@@ -13,6 +13,7 @@ import {
   criarFase5,
   criarFase6,
   criarFase10,
+  criarFase12,
 } from "./fases.js";
 import { executar } from "./motor.js";
 import { OLHAR_ATENTO, PULSO_FIRME } from "./talentos.js";
@@ -534,6 +535,100 @@ describe("fase 11, o talento", () => {
     assert.equal(resultado.veredito, "vida_zerada");
   });
 });
+
+describe("fase 12, a encruzilhada", () => {
+  const avancar: Bloco = { tipo: "avancar" };
+  const recuar: Bloco = { tipo: "recuar" };
+  const virarEsquerda: Bloco = { tipo: "virar", sentido: "esquerda" };
+  const sensor = (nome: "parede_frente" | "inimigo_frente" | "passagem_esquerda"): Expressao => ({ tipo: "sensor", nome });
+  const enquantoNaoChegou = (corpo: NoPrograma[]): NoPrograma[] => [
+    { tipo: "enquanto", pergunta: { tipo: "nao", operando: { tipo: "sensor", nome: "destino" } }, corpo },
+  ];
+  const solucao = enquantoNaoChegou([
+    {
+      tipo: "se",
+      pergunta: { tipo: "e", esquerda: sensor("parede_frente"), direita: sensor("passagem_esquerda") },
+      entao: [virarEsquerda, avancar],
+      senaoSe: [
+        {
+          pergunta: {
+            tipo: "ou",
+            esquerda: sensor("inimigo_frente"),
+            direita: {
+              tipo: "comparacao",
+              operador: "<=",
+              esquerda: { tipo: "valor", nome: "vida" },
+              direita: { tipo: "numero", valor: 2 },
+            },
+          },
+          entao: [recuar],
+        },
+      ],
+      senao: [avancar],
+    },
+  ]);
+
+  it("sorteia a parede móvel entre o início e o guarda", () => {
+    const desenhos = new Set(SEMENTES.map((semente) => desenhar(criarFase12(semente)).join("/")));
+
+    assert.deepEqual([...desenhos].sort(), ["..##/.PGI/D.##", "..##/.PgI/D.##"]);
+    for (const semente of SEMENTES) {
+      assert.deepEqual(criarFase12(semente), criarFase12(semente));
+    }
+    assert.equal(criarFase12(1).inicio.vida, 3);
+  });
+
+  it("libera e, ou, menor ou igual, o sensor de passagem à esquerda e o recuar", () => {
+    assert.deepEqual(criarFase12(1).blocosLiberados, [
+      ...FASE_11.blocosLiberados,
+      { tipo: "e" },
+      { tipo: "ou" },
+      { tipo: "comparacao", operador: "<=" },
+      { tipo: "sensor", nome: "passagem_esquerda" },
+      { tipo: "recuar" },
+    ]);
+  });
+
+  it("vence com a condição composta do README com a parede móvel aberta ou fechada", () => {
+    for (const aberta of [true, false]) {
+      assert.equal(jogar(faseDaEncruzilhada(aberta), solucao).veredito, "vitoria");
+    }
+  });
+
+  it("perde contra o guarda perguntando só pela parede", () => {
+    const soParede = enquantoNaoChegou([
+      { tipo: "se", pergunta: sensor("parede_frente"), entao: [virarEsquerda, avancar], senao: [avancar] },
+    ]);
+
+    assert.equal(jogar(faseDaEncruzilhada(false), soParede).veredito, "vitoria");
+    assert.equal(jogar(faseDaEncruzilhada(true), soParede).veredito, "inimigo");
+  });
+
+  it("perde contra a parede móvel perguntando só pelo inimigo", () => {
+    const soInimigo = enquantoNaoChegou([
+      { tipo: "se", pergunta: sensor("inimigo_frente"), entao: [recuar], senao: [avancar] },
+    ]);
+
+    assert.equal(jogar(faseDaEncruzilhada(false), soInimigo).veredito, "parede");
+  });
+
+  it("recua dando meia-volta e andando uma casa", () => {
+    const resultado = jogar(faseDaEncruzilhada(true), [avancar, recuar]);
+
+    assert.deepEqual(resultado.personagem.posicao, { x: 1, y: 1 });
+    assert.equal(resultado.personagem.olhar, "oeste");
+  });
+
+  it("aceita o recuar na árvore do programa", () => {
+    assert.deepEqual(validarPrograma([{ tipo: "recuar" }]), [{ tipo: "recuar" }]);
+  });
+});
+
+function faseDaEncruzilhada(aberta: boolean): Fase {
+  const semente = SEMENTES.find((valor) => casaDoPortao(criarFase12(valor)).aberto === aberta);
+  assert.ok(semente !== undefined);
+  return criarFase12(semente);
+}
 
 function jogarComTalento(fase: Fase, programa: NoPrograma[], talento: string | null) {
   return executar(abrirTentativa(fase, programa, 1, talento));

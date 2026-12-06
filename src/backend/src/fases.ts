@@ -54,6 +54,14 @@ const BLOCOS_DA_FASE_11: BlocoLiberado[] = [
   { tipo: "soma" },
   { tipo: "sensor", nome: "armadilha_frente" },
 ];
+const BLOCOS_DA_FASE_12: BlocoLiberado[] = [
+  ...BLOCOS_DA_FASE_11,
+  { tipo: "e" },
+  { tipo: "ou" },
+  { tipo: "comparacao", operador: "<=" },
+  { tipo: "sensor", nome: "passagem_esquerda" },
+  { tipo: "recuar" },
+];
 
 export const FASE_2: Fase = definirFase({
   id: "fase-2",
@@ -155,6 +163,20 @@ export const FASE_11: Fase = definirFase({
   blocosLiberados: BLOCOS_DA_FASE_11,
   limiteDePassos: 15,
 });
+
+export function criarFase12(semente: number): Fase {
+  return definirFase({
+    id: "fase-12",
+    linhas: ["..##", ".PMG", "D.##"],
+    legenda: {
+      M: { tipo: "portao", aberto: sortear([true, false], semente) },
+      G: { tipo: "inimigo", resistencia: 1, dano: 1 },
+    },
+    blocosLiberados: BLOCOS_DA_FASE_12,
+    limiteDePassos: 15,
+    personagem: { vida: 3 },
+  });
+}
 
 function definirFase(molde: Molde): Fase {
   const { largura, altura, casas, inicio } = planta(molde.linhas, { ...LEGENDA_BASE, ...molde.legenda });

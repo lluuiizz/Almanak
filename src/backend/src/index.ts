@@ -19,6 +19,7 @@ export {
   criarFase5,
   criarFase6,
   criarFase10,
+  criarFase12,
 } from "./fases.js";
 export { executar } from "./motor.js";
 export type { Bloco, BlocoLiberado, Evento, Fase, Progresso, Resultado, Tentativa, Veredito } from "./tipos.js";
