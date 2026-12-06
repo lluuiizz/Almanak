@@ -58,6 +58,7 @@ export type BlocoLiberado =
   | { tipo: "valor"; nome: string }
   | { tipo: "comparacao"; operador: OperadorComparacao }
   | { tipo: "alforje_contem" }
+  | { tipo: "soma" }
   | { tipo: "sensor"; nome: NomeSensor };
 
 export type Veredito =

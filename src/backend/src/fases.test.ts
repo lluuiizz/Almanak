@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BlocoNaoLiberado, type NoPrograma } from "./arvore.js";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8, FASE_9, criarFase10 } from "./fases.js";
+import {
+  FASE_2,
+  FASE_3,
+  FASE_7,
+  FASE_8,
+  FASE_9,
+  FASE_11,
+  criarFase4,
+  criarFase5,
+  criarFase6,
+  criarFase10,
+} from "./fases.js";
 import { executar } from "./motor.js";
-import type { NoPrograma } from "./arvore.js";
+import { OLHAR_ATENTO, PULSO_FIRME } from "./talentos.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
 
 const direita: Bloco = { tipo: "mover", direcao: "direita" };
@@ -449,6 +461,83 @@ describe("fase 10, o alforje", () => {
     assert.equal(resultado.veredito, "parede");
   });
 });
+
+describe("fase 11, o talento", () => {
+  const avancar: Bloco = { tipo: "avancar" };
+  const atacar: Bloco = { tipo: "atacar" };
+  const naoChegou = { tipo: "nao", operando: { tipo: "sensor", nome: "destino" } } as const;
+  const comOlharAtento: NoPrograma[] = [
+    {
+      tipo: "enquanto",
+      pergunta: naoChegou,
+      corpo: [
+        {
+          tipo: "se",
+          pergunta: { tipo: "sensor", nome: "armadilha_frente" },
+          entao: [{ tipo: "virar", sentido: "esquerda" }, avancar, { tipo: "virar", sentido: "direita" }],
+          senaoSe: [{ pergunta: { tipo: "sensor", nome: "inimigo_frente" }, entao: [atacar] }],
+          senao: [avancar],
+        },
+      ],
+    },
+  ];
+  const comPulsoFirme: NoPrograma[] = [
+    baixo,
+    { tipo: "virar", sentido: "esquerda" },
+    {
+      tipo: "enquanto",
+      pergunta: naoChegou,
+      corpo: [{ tipo: "se", pergunta: { tipo: "sensor", nome: "inimigo_frente" }, entao: [atacar], senao: [avancar] }],
+    },
+  ];
+
+  it("desenha a armadilha no caminho de cima e o guardião no de baixo", () => {
+    assert.deepEqual(desenhar(FASE_11), ["#...D", "P.A##", "..I.D"]);
+    assert.deepEqual(casaEm(FASE_11, 2, 2), { tipo: "inimigo", resistencia: 2, dano: 1 });
+    assert.equal(FASE_11.inicio.vida, 1);
+  });
+
+  it("libera a constante do talento, a soma e o sensor de armadilha", () => {
+    assert.deepEqual(FASE_11.blocosLiberados, [
+      ...criarFase10(1).blocosLiberados,
+      { tipo: "valor", nome: "DANO_TALENTO" },
+      { tipo: "soma" },
+      { tipo: "sensor", nome: "armadilha_frente" },
+    ]);
+  });
+
+  it("vence com olhar atento desviando da armadilha", () => {
+    const resultado = jogarComTalento(FASE_11, comOlharAtento, OLHAR_ATENTO);
+
+    assert.equal(resultado.veredito, "vitoria");
+    assert.deepEqual(resultado.personagem.posicao, { x: 4, y: 0 });
+  });
+
+  it("vence com pulso firme derrubando o guardião num golpe", () => {
+    const resultado = jogarComTalento(FASE_11, comPulsoFirme, PULSO_FIRME);
+
+    assert.equal(resultado.veredito, "vitoria");
+    assert.deepEqual(resultado.personagem.posicao, { x: 4, y: 2 });
+  });
+
+  it("perde a vida no revide do guardião sem o pulso firme", () => {
+    assert.equal(jogarComTalento(FASE_11, comPulsoFirme, OLHAR_ATENTO).veredito, "vida_zerada");
+  });
+
+  it("recusa o sensor de armadilha sem o olhar atento", () => {
+    assert.throws(() => jogarComTalento(FASE_11, comOlharAtento, PULSO_FIRME), BlocoNaoLiberado);
+  });
+
+  it("perde a vida ao pisar na armadilha", () => {
+    const resultado = jogarComTalento(FASE_11, [{ tipo: "enquanto", pergunta: naoChegou, corpo: [avancar] }], null);
+
+    assert.equal(resultado.veredito, "vida_zerada");
+  });
+});
+
+function jogarComTalento(fase: Fase, programa: NoPrograma[], talento: string | null) {
+  return executar(abrirTentativa(fase, programa, 1, talento));
+}
 
 function fasesDistintasPorItens(): Fase[] {
   const porFileira = new Map<string, Fase>();

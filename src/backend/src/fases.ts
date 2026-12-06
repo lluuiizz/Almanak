@@ -48,6 +48,12 @@ const BLOCOS_DA_FASE_9: BlocoLiberado[] = [
   { tipo: "comparacao", operador: ">=" },
 ];
 const BLOCOS_DA_FASE_10: BlocoLiberado[] = [...BLOCOS_DA_FASE_9, { tipo: "usar" }, { tipo: "alforje_contem" }];
+const BLOCOS_DA_FASE_11: BlocoLiberado[] = [
+  ...BLOCOS_DA_FASE_10,
+  { tipo: "valor", nome: "DANO_TALENTO" },
+  { tipo: "soma" },
+  { tipo: "sensor", nome: "armadilha_frente" },
+];
 
 export const FASE_2: Fase = definirFase({
   id: "fase-2",
@@ -138,6 +144,17 @@ export function criarFase10(semente: number): Fase {
     personagem: { capacidadeDoAlforje: 4 },
   });
 }
+
+export const FASE_11: Fase = definirFase({
+  id: "fase-11",
+  linhas: ["#...D", "P.A##", "..G.D"],
+  legenda: {
+    A: { tipo: "armadilha", dano: 1 },
+    G: { tipo: "inimigo", resistencia: 2, dano: 1 },
+  },
+  blocosLiberados: BLOCOS_DA_FASE_11,
+  limiteDePassos: 15,
+});
 
 function definirFase(molde: Molde): Fase {
   const { largura, altura, casas, inicio } = planta(molde.linhas, { ...LEGENDA_BASE, ...molde.legenda });
