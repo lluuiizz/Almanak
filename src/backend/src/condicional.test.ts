@@ -64,6 +64,16 @@ describe("condicional se / senão", () => {
     );
   });
 
+  it("leva em todo evento o bloco que o gerou, inclusive no ramo", () => {
+    const se: NoPrograma = { tipo: "se", pergunta: parede, entao: [baixo], senao: [direita] };
+    const resultado = executar(tentativa([direita, se]));
+
+    assert.deepEqual(
+      resultado.eventos.map((evento) => evento.bloco),
+      [direita, se, baixo],
+    );
+  });
+
   it("encadeia outra pergunta no senão se", () => {
     const resultado = executar(
       tentativa([

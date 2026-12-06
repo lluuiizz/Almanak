@@ -138,7 +138,7 @@ function executarAcao(execucao: Execucao, bloco: Bloco, caminho: Caminho): void 
 
 function executarSe(execucao: Execucao, no: NoSe, caminho: Caminho): void {
   const escolha = escolherRamo(execucao, no);
-  registrarRamo(execucao, caminho, escolha.ramo);
+  registrarRamo(execucao, caminho, no, escolha.ramo);
   executarLista(execucao, escolha.corpo, [...caminho, ...escolha.caminho]);
 }
 
@@ -184,10 +184,11 @@ function registrarAcao(execucao: Execucao, caminho: Caminho, bloco: Bloco, vered
   }
 }
 
-function registrarRamo(execucao: Execucao, caminho: Caminho, ramo: RamoEscolhido): void {
+function registrarRamo(execucao: Execucao, caminho: Caminho, no: NoSe, ramo: RamoEscolhido): void {
   execucao.eventos.push({
     tipo: "ramo",
     caminho,
+    bloco: no,
     ramo,
     personagem: clonarPersonagem(execucao.personagem),
     veredito: "sem_vitoria",

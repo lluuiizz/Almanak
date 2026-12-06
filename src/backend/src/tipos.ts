@@ -40,7 +40,7 @@ export type Bloco =
   | { tipo: "atacar" }
   | { tipo: "pegar" };
 
-export type ItemDeCatalogo = Bloco | { tipo: "se" } | { tipo: "sensor"; nome: NomeSensor };
+export type BlocoLiberado = Bloco | { tipo: "se" } | { tipo: "sensor"; nome: NomeSensor };
 
 export type Veredito =
   | "sem_vitoria"
@@ -60,14 +60,14 @@ export type RamoEscolhido =
 
 export type Evento =
   | { tipo: "acao"; caminho: Caminho; bloco: Bloco; personagem: Personagem; veredito: Veredito }
-  | { tipo: "ramo"; caminho: Caminho; ramo: RamoEscolhido; personagem: Personagem; veredito: Veredito };
+  | { tipo: "ramo"; caminho: Caminho; bloco: NoPrograma; ramo: RamoEscolhido; personagem: Personagem; veredito: Veredito };
 
 export interface Fase {
   id: string;
   largura: number;
   altura: number;
   casas: Casa[];
-  blocosLiberados: ItemDeCatalogo[];
+  blocosLiberados: BlocoLiberado[];
   inicio: Personagem;
   limiteDePassos: number;
   condicaoDeVitoria: "chegar_no_destino";
