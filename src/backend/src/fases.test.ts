@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4, criarFase5, criarFase6, FASE_7, FASE_8, FASE_9 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
 import type { Bloco, Casa, Fase } from "./tipos.js";
@@ -318,6 +318,76 @@ describe("fase 8, três alcovas", () => {
   });
 });
 
+describe("fase 9, a porta lacrada", () => {
+  const cima: Bloco = { tipo: "mover", direcao: "cima" };
+  const solucao: NoPrograma[] = [
+    direita,
+    direita,
+    direita,
+    {
+      tipo: "se",
+      pergunta: {
+        tipo: "comparacao",
+        operador: ">=",
+        esquerda: { tipo: "valor", nome: "ataque" },
+        direita: { tipo: "valor", nome: "resistencia_porta" },
+      },
+      entao: [{ tipo: "atacar" }],
+      senao: [cima, { tipo: "pegar" }],
+    },
+    direita,
+    { tipo: "atacar" },
+    { tipo: "avancar" },
+  ];
+
+  it("desenha o baú da espada em cima, a porta que tranca o destino e os espinhos no desvio", () => {
+    assert.deepEqual(desenhar(FASE_9), ["###i.T", "P...##", "#S####"]);
+    assert.deepEqual(casaEm(FASE_9, 3, 0), { tipo: "item", conteudo: "espada" });
+    assert.deepEqual(casaEm(FASE_9, 5, 0), { tipo: "porta", resistencia: 3, liberaDestino: true });
+    assert.deepEqual(casaEm(FASE_9, 1, 2), { tipo: "espinhos", dano: 2 });
+  });
+
+  it("começa com vida 5 e ataque 1", () => {
+    assert.equal(FASE_9.inicio.vida, 5);
+    assert.equal(FASE_9.inicio.ataque, 1);
+  });
+
+  it("libera pegar, os valores vida, ataque e resistência da porta e a comparação maior ou igual", () => {
+    assert.deepEqual(FASE_9.blocosLiberados, [
+      ...FASE_8.blocosLiberados,
+      { tipo: "pegar" },
+      { tipo: "valor", nome: "vida" },
+      { tipo: "valor", nome: "ataque" },
+      { tipo: "valor", nome: "resistencia_porta" },
+      { tipo: "comparacao", operador: ">=" },
+    ]);
+  });
+
+  it("vence pegando a espada no senão, abrindo a porta e entrando no destino", () => {
+    const resultado = jogar(FASE_9, solucao);
+
+    assert.equal(resultado.veredito, "vitoria");
+    assert.deepEqual(resultado.personagem.posicao, { x: 5, y: 0 });
+    assert.equal(resultado.personagem.ataque, 3);
+  });
+
+  it("não abre a porta sem a espada e encerra contra ela", () => {
+    const resultado = jogar(FASE_9, [direita, direita, direita, cima, direita, { tipo: "atacar" }, { tipo: "avancar" }]);
+
+    assert.equal(resultado.veredito, "parede");
+  });
+
+  it("tira 2 de vida ao pisar nos espinhos", () => {
+    const resultado = jogar(FASE_9, [direita, baixo]);
+
+    assert.equal(resultado.eventos.at(-1)?.personagem.vida, 3);
+  });
+});
+
+function casaEm(fase: Fase, x: number, y: number): Casa {
+  return fase.casas[y * fase.largura + x];
+}
+
 function fasesDistintas(criar: (semente: number) => Fase): Fase[] {
   const porDesenho = new Map<string, Fase>();
   for (const semente of SEMENTES) {
@@ -373,6 +443,14 @@ function simbolo(casa: Casa): string {
       return casa.aberto ? "g" : "G";
     case "inimigo":
       return "I";
+    case "item":
+      return "i";
+    case "porta":
+      return "T";
+    case "espinhos":
+      return "S";
+    case "armadilha":
+      return "A";
     default:
       return ".";
   }

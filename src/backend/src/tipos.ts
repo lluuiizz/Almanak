@@ -1,4 +1,4 @@
-import type { NomeSensor, NoPrograma } from "./arvore.js";
+import type { NomeSensor, NoPrograma, OperadorComparacao } from "./arvore.js";
 
 export type Direcao = "norte" | "leste" | "sul" | "oeste";
 
@@ -55,6 +55,8 @@ export type BlocoLiberado =
   | { tipo: "nao" }
   | { tipo: "repetir" }
   | { tipo: "rotina" }
+  | { tipo: "valor"; nome: string }
+  | { tipo: "comparacao"; operador: OperadorComparacao }
   | { tipo: "sensor"; nome: NomeSensor };
 
 export type Veredito =

@@ -39,6 +39,14 @@ const BLOCOS_DA_FASE_6: BlocoLiberado[] = [
 ];
 const BLOCOS_DA_FASE_7: BlocoLiberado[] = [...BLOCOS_DA_FASE_6, { tipo: "repetir" }];
 const BLOCOS_DA_FASE_8: BlocoLiberado[] = [...BLOCOS_DA_FASE_7, { tipo: "rotina" }];
+const BLOCOS_DA_FASE_9: BlocoLiberado[] = [
+  ...BLOCOS_DA_FASE_8,
+  { tipo: "pegar" },
+  { tipo: "valor", nome: "vida" },
+  { tipo: "valor", nome: "ataque" },
+  { tipo: "valor", nome: "resistencia_porta" },
+  { tipo: "comparacao", operador: ">=" },
+];
 
 export const FASE_2: Fase = definirFase({
   id: "fase-2",
@@ -99,6 +107,19 @@ export const FASE_8: Fase = definirFase({
   linhas: [".......", "P#.#.#D"],
   blocosLiberados: BLOCOS_DA_FASE_8,
   limiteDePassos: 30,
+});
+
+export const FASE_9: Fase = definirFase({
+  id: "fase-9",
+  linhas: ["###E.T", "P...##", "#S####"],
+  legenda: {
+    E: { tipo: "item", conteudo: "espada" },
+    T: { tipo: "porta", resistencia: 3, liberaDestino: true },
+    S: { tipo: "espinhos", dano: 2 },
+  },
+  blocosLiberados: BLOCOS_DA_FASE_9,
+  limiteDePassos: 12,
+  personagem: { vida: 5, ataque: 1 },
 });
 
 function definirFase(molde: Molde): Fase {
