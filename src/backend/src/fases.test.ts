@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { abrirTentativa } from "./fase1.js";
-import { FASE_2, FASE_3 } from "./fases.js";
+import { FASE_2, FASE_3, criarFase4 } from "./fases.js";
 import { executar } from "./motor.js";
 import type { NoPrograma } from "./arvore.js";
-import type { Bloco, Fase } from "./tipos.js";
+import type { Bloco, Casa, Fase } from "./tipos.js";
 
 const direita: Bloco = { tipo: "mover", direcao: "direita" };
 const baixo: Bloco = { tipo: "mover", direcao: "baixo" };
+const SEMENTES = Array.from({ length: 50 }, (_, indice) => indice + 1);
 
 describe("fase 2, a curva", () => {
   it("desenha quatro passos à direita a partir de P e a descida até o destino", () => {
@@ -77,6 +78,71 @@ describe("fase 3, o muro", () => {
   });
 });
 
+describe("fase 4, o portão", () => {
+  const programa: NoPrograma[] = [
+    direita,
+    direita,
+    {
+      tipo: "se",
+      pergunta: { tipo: "sensor", nome: "parede_frente" },
+      entao: [baixo, direita, direita, direita],
+      senao: [direita, direita],
+    },
+  ];
+
+  it("sorteia o portão aberto ou fechado e repete o desenho para a mesma semente", () => {
+    const desenhos = new Set(SEMENTES.map((semente) => desenhar(criarFase4(semente)).join("/")));
+
+    assert.deepEqual([...desenhos].sort(), ["P..GD#/##...D", "P..gD#/##...D"]);
+    for (const semente of SEMENTES) {
+      assert.deepEqual(criarFase4(semente), criarFase4(semente));
+    }
+  });
+
+  it("acrescenta o senão aos blocos da fase 3", () => {
+    assert.deepEqual(criarFase4(1).blocosLiberados, [...FASE_3.blocosLiberados, { tipo: "senao" }]);
+  });
+
+  it("vence pelo desvio com o portão fechado e pela reta com o portão aberto", () => {
+    const fechado = jogar(faseComPortao(false), programa);
+    const aberto = jogar(faseComPortao(true), programa);
+
+    assert.equal(fechado.veredito, "vitoria");
+    assert.deepEqual(fechado.personagem.posicao, { x: 5, y: 1 });
+    assert.equal(aberto.veredito, "vitoria");
+    assert.deepEqual(aberto.personagem.posicao, { x: 4, y: 0 });
+  });
+
+  it("resolve só uma das versões com a solução da fase 3, sem o senão", () => {
+    const semSenao: NoPrograma[] = [
+      direita,
+      direita,
+      { tipo: "se", pergunta: { tipo: "sensor", nome: "parede_frente" }, entao: [baixo, direita, direita, direita] },
+    ];
+
+    assert.equal(jogar(faseComPortao(false), semSenao).veredito, "vitoria");
+    assert.equal(jogar(faseComPortao(true), semSenao).veredito, "sem_vitoria");
+  });
+
+  it("trata o portão fechado como parede ao andar contra ele", () => {
+    const resultado = jogar(faseComPortao(false), [direita, direita, direita]);
+
+    assert.equal(resultado.veredito, "parede");
+  });
+});
+
+function faseComPortao(aberto: boolean): Fase {
+  const semente = SEMENTES.find((valor) => casaDoPortao(criarFase4(valor)).aberto === aberto);
+  assert.ok(semente !== undefined);
+  return criarFase4(semente);
+}
+
+function casaDoPortao(fase: Fase): Casa {
+  const casa = fase.casas.find((item) => item.tipo === "portao");
+  assert.ok(casa);
+  return casa;
+}
+
 function jogar(fase: Fase, programa: NoPrograma[]) {
   return executar(abrirTentativa(fase, programa, 1));
 }
@@ -88,9 +154,22 @@ function desenhar(fase: Fase): string[] {
     for (let x = 0; x < fase.largura; x += 1) {
       const casa = fase.casas[y * fase.largura + x];
       const inicio = fase.inicio.posicao.x === x && fase.inicio.posicao.y === y;
-      linha += inicio ? "P" : casa.tipo === "parede" ? "#" : casa.tipo === "destino" ? "D" : ".";
+      linha += inicio ? "P" : simbolo(casa);
     }
     linhas.push(linha);
   }
   return linhas;
+}
+
+function simbolo(casa: Casa): string {
+  switch (casa.tipo) {
+    case "parede":
+      return "#";
+    case "destino":
+      return "D";
+    case "portao":
+      return casa.aberto ? "g" : "G";
+    default:
+      return ".";
+  }
 }

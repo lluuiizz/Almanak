@@ -1,6 +1,6 @@
 import { BlocoNaoLiberado, type NomeSensor } from "./arvore.js";
 import { revelaArmadilhas } from "./talentos.js";
-import { bloqueiaPassagem, casaEm, girar, vizinha } from "./grade.js";
+import { bloqueiaPassagem, casaEm, eParede, girar, vizinha } from "./grade.js";
 import type { Casa, Mundo, Personagem, TipoCasa } from "./tipos.js";
 
 export function exigirSensorConsultavel(nome: NomeSensor, talento: string | null): void {
@@ -16,7 +16,7 @@ export function lerSensor(nome: NomeSensor, personagem: Personagem, mundo: Mundo
 
   switch (nome) {
     case "parede_frente":
-      return frente === null || frente.tipo === "parede";
+      return eParede(frente);
     case "inimigo_frente":
       return eDoTipo(frente, "inimigo");
     case "armadilha_frente":

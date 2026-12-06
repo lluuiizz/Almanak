@@ -9,6 +9,7 @@ export type TipoCasa =
   | "inimigo"
   | "item"
   | "porta"
+  | "portao"
   | "espinhos"
   | "armadilha";
 
@@ -19,6 +20,7 @@ export interface Casa {
   dano?: number;
   conteudo?: string;
   liberaDestino?: boolean;
+  aberto?: boolean;
 }
 
 export interface Posicao {
@@ -45,7 +47,7 @@ export type Bloco =
   | { tipo: "usar"; item?: string }
   | { tipo: "equipar"; item?: string };
 
-export type BlocoLiberado = Bloco | { tipo: "se" } | { tipo: "sensor"; nome: NomeSensor };
+export type BlocoLiberado = Bloco | { tipo: "se" } | { tipo: "senao" } | { tipo: "sensor"; nome: NomeSensor };
 
 export type Veredito =
   | "sem_vitoria"

@@ -1,56 +1,77 @@
 import { MOVIMENTOS } from "./fase1.js";
-import type { Casa, Fase, Posicao } from "./tipos.js";
+import { sortear } from "./sorteio.js";
+import type { BlocoLiberado, Casa, Fase, Personagem, Posicao } from "./tipos.js";
 
-const LEGENDA: Record<string, Casa["tipo"]> = {
-  ".": "vazio",
-  P: "vazio",
-  "#": "parede",
-  D: "destino",
-};
+type Legenda = Readonly<Record<string, Casa>>;
 
-interface Planta {
-  largura: number;
-  altura: number;
-  casas: Casa[];
-  inicio: Posicao;
+interface Molde {
+  id: string;
+  linhas: string[];
+  legenda?: Legenda;
+  blocosLiberados: BlocoLiberado[];
+  limiteDePassos: number;
+  personagem?: Partial<Omit<Personagem, "posicao">>;
 }
 
-const CURVA = planta(["P....", "####.", "####D"]);
-const MURO = planta(["P..###", "##...D"]);
+const LEGENDA_BASE: Legenda = {
+  ".": { tipo: "vazio" },
+  P: { tipo: "vazio" },
+  "#": { tipo: "parede" },
+  D: { tipo: "destino" },
+};
 
-export const FASE_2: Fase = {
+const BLOCOS_DA_FASE_3: BlocoLiberado[] = [...MOVIMENTOS, { tipo: "se" }, { tipo: "sensor", nome: "parede_frente" }];
+const BLOCOS_DA_FASE_4: BlocoLiberado[] = [...BLOCOS_DA_FASE_3, { tipo: "senao" }];
+
+export const FASE_2: Fase = definirFase({
   id: "fase-2",
-  largura: CURVA.largura,
-  altura: CURVA.altura,
-  casas: CURVA.casas,
+  linhas: ["P....", "####.", "####D"],
   blocosLiberados: [...MOVIMENTOS],
-  inicio: { posicao: CURVA.inicio, olhar: "leste", vida: 1, ataque: 1, alforje: [] },
   limiteDePassos: 12,
-  condicaoDeVitoria: "chegar_no_destino",
-};
+});
 
-export const FASE_3: Fase = {
+export const FASE_3: Fase = definirFase({
   id: "fase-3",
-  largura: MURO.largura,
-  altura: MURO.altura,
-  casas: MURO.casas,
-  blocosLiberados: [...MOVIMENTOS, { tipo: "se" }, { tipo: "sensor", nome: "parede_frente" }],
-  inicio: { posicao: MURO.inicio, olhar: "leste", vida: 1, ataque: 1, alforje: [] },
+  linhas: ["P..###", "##...D"],
+  blocosLiberados: BLOCOS_DA_FASE_3,
   limiteDePassos: 12,
-  condicaoDeVitoria: "chegar_no_destino",
-};
+});
 
-function planta(linhas: string[]): Planta {
+export function criarFase4(semente: number): Fase {
+  return definirFase({
+    id: "fase-4",
+    linhas: ["P..GD#", "##...D"],
+    legenda: { G: { tipo: "portao", aberto: sortear([true, false], semente) } },
+    blocosLiberados: BLOCOS_DA_FASE_4,
+    limiteDePassos: 12,
+  });
+}
+
+function definirFase(molde: Molde): Fase {
+  const { largura, altura, casas, inicio } = planta(molde.linhas, { ...LEGENDA_BASE, ...molde.legenda });
+  return {
+    id: molde.id,
+    largura,
+    altura,
+    casas,
+    blocosLiberados: molde.blocosLiberados.map((bloco) => ({ ...bloco })),
+    inicio: { posicao: inicio, olhar: "leste", vida: 1, ataque: 1, alforje: [], ...molde.personagem },
+    limiteDePassos: molde.limiteDePassos,
+    condicaoDeVitoria: "chegar_no_destino",
+  };
+}
+
+function planta(linhas: string[], legenda: Legenda) {
   const casas: Casa[] = [];
   const inicios: Posicao[] = [];
 
   for (const [y, linha] of linhas.entries()) {
     for (const [x, simbolo] of [...linha].entries()) {
-      const tipo = LEGENDA[simbolo];
-      if (tipo === undefined) {
+      const casa = legenda[simbolo];
+      if (casa === undefined) {
         throw new Error(`símbolo desconhecido na planta da fase: ${simbolo}`);
       }
-      casas.push({ tipo });
+      casas.push({ ...casa });
       if (simbolo === "P") {
         inicios.push({ x, y });
       }

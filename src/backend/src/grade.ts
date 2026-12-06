@@ -34,6 +34,10 @@ export function girar(olhar: Direcao, giro: number): Direcao {
   return ORDEM[(ORDEM.indexOf(olhar) + giro + ORDEM.length) % ORDEM.length];
 }
 
+export function eParede(casa: Casa | null): boolean {
+  return casa === null || casa.tipo === "parede" || (casa.tipo === "portao" && !casa.aberto);
+}
+
 export function bloqueiaPassagem(casa: Casa): boolean {
-  return casa.tipo === "parede" || casa.tipo === "porta";
+  return eParede(casa) || casa.tipo === "porta";
 }
