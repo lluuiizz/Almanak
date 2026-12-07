@@ -5,9 +5,11 @@ export type Direcao = "norte" | "leste" | "sul" | "oeste";
 export type TipoCasa =
   | "vazio"
   | "parede"
+  | "portao"
   | "destino"
   | "inimigo"
   | "item"
+  | "bau"
   | "porta"
   | "portao"
   | "espinhos"
@@ -16,6 +18,7 @@ export type TipoCasa =
 export interface Casa {
   tipo: TipoCasa;
   marco?: boolean;
+  aberto?: boolean;
   resistencia?: number;
   dano?: number;
   conteudo?: string;
