@@ -33,6 +33,14 @@ const TEXTOS = [
       'Um muro fecha a reta e o destino está no desvio de baixo. Agora o personagem olha para onde andou.',
     dica: 'Ande dois passos e use o se com o sensor: existe parede à frente? Dentro dele, contorne por baixo.',
   },
+  {
+    nome: 'O portão',
+    conceito: 'senão',
+    descricao: 'A mesma fase tem duas configurações.',
+    enunciado:
+      'O portão às vezes está fechado e às vezes aberto, por sorteio. Monte um programa que funcione nos dois casos.',
+    dica: 'Se existe parede à frente, contorne por baixo; senão, atravesse o portão.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']
