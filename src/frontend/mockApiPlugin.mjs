@@ -97,6 +97,14 @@ const TEXTOS = [
       'Use seu talento: ele nunca muda. Em cima há uma armadilha escondida; embaixo, um guardião de força 2.',
     dica: 'Olhar atento desvia da armadilha por cima. Pulso firme derruba o guardião de um golpe por baixo.',
   },
+  {
+    nome: 'A encruzilhada',
+    conceito: 'e, ou',
+    descricao: 'A decisão depende de mais de um booleano ao mesmo tempo.',
+    enunciado:
+      'O portão pode estar aberto ou fechado, e há um guarda. Uma pergunta só não basta: junte perguntas com "e" e "ou".',
+    dica: 'Vire à esquerda e avance quando houver parede à frente e passagem à esquerda; recue quando houver inimigo à frente ou vida <= 2; no resto, avance.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']

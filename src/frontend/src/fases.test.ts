@@ -183,4 +183,60 @@ describe('Soluções do README no motor do servidor', () => {
     ],
     { talento: 'pulso_firme' },
   )
+  vence('fase 12, a encruzilhada (#41)', 'fase-12', [
+    ateODestino(
+      se(
+        [
+          [
+            { tipo: 'e', esquerda: sensor('parede_frente'), direita: sensor('passagem_esquerda') },
+            [virar('esquerda'), faz('avancar')],
+          ],
+          [
+            {
+              tipo: 'ou',
+              esquerda: sensor('inimigo_frente'),
+              direita: { tipo: 'comparacao', operador: '<=', esquerda: valor('vida'), direita: { tipo: 'numero', valor: 2 } },
+            },
+            [faz('recuar')],
+          ],
+        ],
+        [faz('avancar')],
+      ),
+    ),
+  ])
+})
+
+describe('Detalhes que a tela lê do servidor', () => {
+  it('a fase 10 abre com quatro espaços e a chave no alforje acompanha os eventos', () => {
+    const fase = normalizarFase(faseDoCatalogo('fase-10', 1))
+    assert.equal(fase.inicio.capacidadeDoAlforje, 4)
+    const eventos = jogar('fase-10', [faz('avancar'), faz('pegar')]).eventos
+    assert.equal(eventos.at(-1)?.personagem.alforje.length, 1)
+  })
+
+  it('a fase 11 oferece ataque + DANO_TALENTO só para leitura', () => {
+    const fase = normalizarFase(faseDoCatalogo('fase-11', 1))
+    assert.deepEqual(fase.valoresLiberados?.at(-1), {
+      tipo: 'soma',
+      esquerda: valor('ataque'),
+      direita: valor('DANO_TALENTO'),
+    })
+  })
+
+  it('o laço sem fim chega com o aviso próprio', () => {
+    const resultado = jogar('fase-5', [enquanto(nao(sensor('destino')), virar('direita'))])
+    assert.equal(resultado.veredito, 'limite_de_passos')
+    assert.equal(resultado.aviso, 'repeticao_sem_fim')
+  })
+
+  it('localizarCaminho distingue então, senão se e senão', () => {
+    const [a, b, c] = [faz('avancar'), faz('atacar'), faz('pegar')]
+    const no = se([[sensor('parede_frente'), [a]], [sensor('item_aqui'), [b]]], [c])
+    const id = (...caminho: (string | number)[]) => localizarCaminho([no], [], caminho)?.id
+    assert.equal(id(0), no.id)
+    assert.equal(id(0, 'entao', 0), a.id)
+    assert.equal(id(0, 'senaoSe', 0, 'entao', 0), b.id)
+    assert.equal(id(0, 'senao', 0), c.id)
+    assert.equal(id(0, 'senao', 9), undefined)
+  })
 })
