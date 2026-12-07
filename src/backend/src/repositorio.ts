@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { NoPrograma } from "./arvore.js";
-import type { Bloco, Casa, Personagem, Resultado } from "./tipos.js";
+import type { BlocoLiberado, Casa, Personagem, Resultado } from "./tipos.js";
 
 export const JOGADOR_LOCAL = "00000000-0000-0000-0000-000000000001";
 
@@ -11,13 +11,16 @@ export interface FaseRegistro {
   nome: string;
   conceito: string;
   descricao: string | null;
+  enunciado: string;
+  dica: string | null;
   largura: number;
   altura: number;
   limiteDePassos: number;
+  temNeblina: boolean;
   condicaoDeVitoria: string;
   inicio: Personagem;
   casas: Casa[];
-  blocosLiberados: Bloco[];
+  blocosLiberados: BlocoLiberado[];
 }
 
 export interface TentativaRegistro {
@@ -28,16 +31,23 @@ export interface TentativaRegistro {
   largura: number;
   altura: number;
   limiteDePassos: number;
+  temNeblina: boolean;
   inicio: Personagem;
   casas: Casa[];
   programaAtual: NoPrograma[];
-  blocosLiberados: Bloco[];
+  blocosLiberados: BlocoLiberado[];
 }
 
 export interface ProgressoRegistro {
   fasesConcluidas: string[];
   talento: string | null;
 }
+
+export type ResultadoEscolhaTalento =
+  | "ok"
+  | "jogador_nao_encontrado"
+  | "talento_invalido"
+  | "talento_ja_escolhido";
 
 export interface Repositorio {
   listarFases(): Promise<FaseRegistro[]>;
@@ -46,6 +56,7 @@ export interface Repositorio {
   buscarTentativa(id: string): Promise<TentativaRegistro | null>;
   registrarExecucao(tentativa: TentativaRegistro, resultado: Resultado): Promise<string>;
   concluirFase(jogadorId: string, faseId: string, passos: number): Promise<void>;
+  escolherTalento(jogadorId: string, talentoId: string): Promise<ResultadoEscolhaTalento>;
   buscarProgresso(jogadorId: string): Promise<ProgressoRegistro | null>;
 }
 
@@ -55,13 +66,16 @@ interface FaseRow {
   nome: string;
   conceito: string;
   descricao: string | null;
+  enunciado: string;
+  dica: string | null;
   largura: number;
   altura: number;
   limite_de_passos: number;
+  tem_neblina: boolean;
   condicao_de_vitoria: string;
   inicio_personagem: Personagem;
   casas_base: Casa[];
-  blocos_liberados: Bloco[];
+  blocos_liberados: BlocoLiberado[];
 }
 
 interface TentativaRow {
@@ -72,18 +86,63 @@ interface TentativaRow {
   largura: number;
   altura: number;
   limite_de_passos: number;
+  tem_neblina: boolean;
   inicio_personagem: Personagem;
   casas: Casa[];
   programa_atual: NoPrograma[];
-  blocos_liberados: Bloco[];
+  blocos_liberados: BlocoLiberado[];
+}
+
+export async function migrarBancoSeNecessario(pool: Pool): Promise<void> {
+  await pool.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'fases' AND column_name = 'enunciado'
+      ) THEN
+        ALTER TABLE fases ADD COLUMN enunciado TEXT;
+        UPDATE fases
+        SET enunciado = 'Player, o seu objetivo é chegar até o quadrado escrito Destino. Para isso você dispõe das seguintes ações: mover-se à direita, mover-se à esquerda, mover-se para cima/baixo. Arraste os blocos de ações para o "Programador de ações" e aperte o botão de Play para que inicie a sequência.'
+        WHERE id = 'fase-1';
+        UPDATE fases SET enunciado = '' WHERE enunciado IS NULL;
+        ALTER TABLE fases ALTER COLUMN enunciado SET NOT NULL;
+      END IF;
+
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'fases' AND column_name = 'dica'
+      ) THEN
+        ALTER TABLE fases ADD COLUMN dica TEXT;
+        UPDATE fases
+        SET dica = 'Um único bloco "mover-se à direita" faz o personagem dar um passo e parar no marco X. Coloque dois blocos "mover-se à direita" e aperte Play para alcançar o Destino!'
+        WHERE id = 'fase-1';
+      END IF;
+
+      UPDATE fases
+      SET enunciado = 'Player, o seu objetivo é chegar até o quadrado escrito Destino. Para isso você dispõe das seguintes ações: mover-se à direita, mover-se à esquerda, mover-se para cima/baixo. Arraste os blocos de ações para o "Programador de ações" e aperte o botão de Play para que inicie a sequência.',
+          dica = 'Um único bloco "mover-se à direita" faz o personagem dar um passo e parar no marco X. Coloque dois blocos "mover-se à direita" e aperte Play para alcançar o Destino!',
+          tem_neblina = FALSE,
+          descricao = 'Um e dois passos até o destino.'
+      WHERE id = 'fase-1';
+
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'chk_fases_casas_base_tamanho'
+      ) THEN
+        ALTER TABLE fases
+        ADD CONSTRAINT chk_fases_casas_base_tamanho
+        CHECK (jsonb_typeof(casas_base) = 'array' AND jsonb_array_length(casas_base) = largura * altura);
+      END IF;
+    END $$;
+  `);
 }
 
 export function criarRepositorioPg(pool: Pool): Repositorio {
   return {
     async listarFases() {
       const resultado = await pool.query<FaseRow>(
-        `SELECT id, ordem, nome, conceito, descricao, largura, altura,
-                limite_de_passos, condicao_de_vitoria,
+        `SELECT id, ordem, nome, conceito, descricao, enunciado, dica, largura, altura,
+                limite_de_passos, tem_neblina, condicao_de_vitoria,
                 inicio_personagem, casas_base, blocos_liberados
          FROM fases
          ORDER BY ordem`,
@@ -93,8 +152,8 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
 
     async buscarFase(id) {
       const resultado = await pool.query<FaseRow>(
-        `SELECT id, ordem, nome, conceito, descricao, largura, altura,
-                limite_de_passos, condicao_de_vitoria,
+        `SELECT id, ordem, nome, conceito, descricao, enunciado, dica, largura, altura,
+                limite_de_passos, tem_neblina, condicao_de_vitoria,
                 inicio_personagem, casas_base, blocos_liberados
          FROM fases
          WHERE id = $1`,
@@ -134,7 +193,7 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
       const resultado = await pool.query<TentativaRow>(
         `SELECT t.id, t.jogador_id, t.fase_id, t.semente, t.largura, t.altura,
                 t.limite_de_passos, t.inicio_personagem, t.casas, t.programa_atual,
-                f.blocos_liberados
+                f.blocos_liberados, f.tem_neblina
          FROM tentativas t
          JOIN fases f ON f.id = t.fase_id
          WHERE t.id = $1`,
@@ -191,6 +250,33 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
       );
     },
 
+    async escolherTalento(jogadorId, talentoId) {
+      const jogador = await pool.query<{ talento_id: string | null }>(
+        `SELECT talento_id FROM jogadores WHERE id = $1`,
+        [jogadorId],
+      );
+      if (jogador.rows.length === 0) {
+        return "jogador_nao_encontrado";
+      }
+      if (jogador.rows[0].talento_id !== null) {
+        return "talento_ja_escolhido";
+      }
+      const talentoExiste = await pool.query<{ id: string }>(
+        `SELECT id FROM talentos WHERE id = $1`,
+        [talentoId],
+      );
+      if (talentoExiste.rows.length === 0) {
+        return "talento_invalido";
+      }
+      const atualizado = await pool.query(
+        `UPDATE jogadores
+         SET talento_id = $2, atualizado_em = NOW()
+         WHERE id = $1 AND talento_id IS NULL`,
+        [jogadorId, talentoId],
+      );
+      return (atualizado.rowCount ?? 0) > 0 ? "ok" : "talento_ja_escolhido";
+    },
+
     async buscarProgresso(jogadorId) {
       const jogador = await pool.query<{ talento_id: string | null }>(
         `SELECT talento_id FROM jogadores WHERE id = $1`,
@@ -222,9 +308,14 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
       nome: "Tutorial",
       conceito: "Sequência",
       descricao: "Um e dois passos até o destino.",
+      enunciado:
+        'Player, o seu objetivo é chegar até o quadrado escrito Destino. Para isso você dispõe das seguintes ações: mover-se à direita, mover-se à esquerda, mover-se para cima/baixo. Arraste os blocos de ações para o "Programador de ações" e aperte o botão de Play para que inicie a sequência.',
+      dica:
+        'Um único bloco "mover-se à direita" faz o personagem dar um passo e parar no marco X. Coloque dois blocos "mover-se à direita" e aperte Play para alcançar o Destino!',
       largura: 3,
       altura: 1,
       limiteDePassos: 8,
+      temNeblina: false,
       condicaoDeVitoria: "chegar_no_destino",
       inicio: {
         posicao: { x: 0, y: 0 },
@@ -253,6 +344,20 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
     definirTalento(valor) {
       talento = valor;
     },
+    adicionarFase(fase) {
+      const indice = fases.findIndex((item) => item.id === fase.id);
+      if (indice >= 0) {
+        fases[indice] = clonarFase(fase);
+      } else {
+        fases.push(clonarFase(fase));
+      }
+    },
+    removerFase(id) {
+      const indice = fases.findIndex((item) => item.id === id);
+      if (indice >= 0) {
+        fases.splice(indice, 1);
+      }
+    },
     async listarFases() {
       return fases.map(clonarFase);
     },
@@ -269,6 +374,7 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
         largura: fase.largura,
         altura: fase.altura,
         limiteDePassos: fase.limiteDePassos,
+        temNeblina: fase.temNeblina,
         inicio: clonarPersonagem(fase.inicio),
         casas: fase.casas.map((casa) => ({ ...casa })),
         programaAtual: [],
@@ -298,6 +404,19 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
       }
       existente.passos = Math.min(existente.passos, passos);
     },
+    async escolherTalento(jogadorId, talentoId) {
+      if (jogadorId !== JOGADOR_LOCAL) {
+        return "jogador_nao_encontrado";
+      }
+      if (talento !== null) {
+        return "talento_ja_escolhido";
+      }
+      if (talentoId !== "pulso_firme" && talentoId !== "olhar_atento") {
+        return "talento_invalido";
+      }
+      talento = talentoId;
+      return "ok";
+    },
     async buscarProgresso(jogadorId) {
       if (jogadorId !== JOGADOR_LOCAL) {
         return null;
@@ -316,6 +435,8 @@ export interface RepositorioMemoria extends Repositorio {
   tentativas: TentativaRegistro[];
   execucoes: { id: string; tentativaId: string; resultado: Resultado }[];
   definirTalento(valor: string | null): void;
+  adicionarFase(fase: FaseRegistro): void;
+  removerFase(id: string): void;
 }
 
 function mapearFase(row: FaseRow): FaseRegistro {
@@ -325,9 +446,12 @@ function mapearFase(row: FaseRow): FaseRegistro {
     nome: row.nome,
     conceito: row.conceito,
     descricao: row.descricao,
+    enunciado: row.enunciado,
+    dica: row.dica ?? null,
     largura: row.largura,
     altura: row.altura,
     limiteDePassos: row.limite_de_passos,
+    temNeblina: Boolean(row.tem_neblina),
     condicaoDeVitoria: row.condicao_de_vitoria,
     inicio: clonarPersonagem(row.inicio_personagem),
     casas: row.casas_base.map((casa) => ({ ...casa })),
@@ -344,6 +468,7 @@ function mapearTentativa(row: TentativaRow): TentativaRegistro {
     largura: row.largura,
     altura: row.altura,
     limiteDePassos: row.limite_de_passos,
+    temNeblina: Boolean(row.tem_neblina),
     inicio: clonarPersonagem(row.inicio_personagem),
     casas: row.casas.map((casa) => ({ ...casa })),
     programaAtual: Array.isArray(row.programa_atual) ? row.programa_atual : [],

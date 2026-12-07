@@ -64,6 +64,18 @@ export type BlocoLiberado =
   | { tipo: "soma" }
   | { tipo: "sensor"; nome: NomeSensor };
 
+export type NomeSensorCatalogo =
+  | "parede_frente"
+  | "inimigo_frente"
+  | "item_aqui"
+  | "destino"
+  | "armadilha_frente";
+
+export type BlocoLiberado =
+  | Bloco
+  | { tipo: "se" }
+  | { tipo: "sensor"; nome: NomeSensorCatalogo };
+
 export type Veredito =
   | "sem_vitoria"
   | "vitoria"
@@ -116,6 +128,8 @@ export interface Fase {
   inicio: Personagem;
   limiteDePassos: number;
   condicaoDeVitoria: "chegar_no_destino";
+  enunciado?: string;
+  dica?: string | null;
   temNeblina?: boolean;
 }
 
@@ -132,6 +146,7 @@ export interface Tentativa extends Mundo {
   limiteDePassos: number;
   programa: NoPrograma[];
   talento?: string | null;
+  temNeblina?: boolean;
 }
 
 export interface Progresso {
