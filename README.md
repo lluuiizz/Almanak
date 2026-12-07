@@ -137,9 +137,10 @@ se (existe parede à frente?)
     mover-se à direita
 senão
     mover-se à direita
+    mover-se à direita
 ```
 
-Quando o portão está fechado, o ramo `então` contorna. Quando está aberto, o ramo `senão` segue em frente. Os dois destinos valem. Uma sequência fixa, sem `senão`, resolve só uma das versões.
+Quando o portão está fechado, o ramo `então` contorna. Quando está aberto, o ramo `senão` atravessa o portão e entra no destino. Os dois destinos valem. Uma sequência fixa, sem `senão`, resolve só uma das versões.
 
 ### Fase 5 — O corredor cego
 
@@ -198,21 +199,22 @@ P → · ↑
 
 ```
 repetir 3 vezes
-    avançar
-    avançar
+    mover-se à direita
+    mover-se à direita
     mover-se para cima
 ```
+
+Trocar os dois movimentos por `avançar` não funciona: depois de `mover-se para cima` o olhar aponta para cima, e o `avançar` da volta seguinte bate na parede.
 
 `repetir` é o laço de contagem. O jogador já viu o `enquanto` resolver um tamanho desconhecido. Nesta fase o tamanho está dado, e a ferramenta correspondente é o número de voltas. Usar `enquanto (não cheguei ao destino?)` também conclui o mapa; a fase seguinte mostra um caso em que contar é o que cabe, porque o corpo da repetição precisa de um nome.
 
 ### Fase 8 — Três alcovas
 
-Três nichos iguais interrompem um corredor. Contornar um nicho exige a mesma sequência de seis blocos, três vezes.
+Três blocos de parede iguais interrompem um corredor. Cada um é contornado por cima, com a mesma sequência de oito blocos, três vezes.
 
 ```
-P → █ → █ → █ → D
-    ↓   ↓   ↓
-    ·   ·   ·
+·   ·   ·   ·   ·   ·   ·
+P   █   ·   █   ·   █   D
 ```
 
 O jogador ganha rotinas. Uma rotina é uma segunda folha do programador, com nome, que cabe dentro de um bloco “chamar”.
@@ -236,14 +238,14 @@ Chamar `contornar` executa o corpo inteiro e volta ao ponto de onde foi chamada.
 
 ### Fase 9 — A porta lacrada
 
-O personagem entra com `vida = 5` e `ataque = 1`. Espinhos no desvio tiram 2 de vida. Um baú no outro lado soma 2 ao ataque. A porta do destino só cede a um ataque de 3 ou mais.
+O personagem entra com `vida = 5` e `ataque = 1`. Espinhos no desvio de baixo tiram 2 de vida. Um baú acima do caminho guarda uma espada, que soma 2 ao ataque. A porta tranca o destino: só cede a um ataque de 3 ou mais e, aberta, vira o próprio destino.
 
 ```
-        [baú]
-          ↑
-P → · → · · → [porta] → D
+          [baú] → · → [porta = D]
+            ↑
+P → · → · → ·
     ↓
-   espinhos
+ espinhos
 ```
 
 ```
@@ -307,19 +309,33 @@ enquanto (não cheguei ao destino?)
         avançar
 ```
 
-Com **Pulso firme**, `ataque` inicial 1 mais `DANO_TALENTO` 1 derruba o guardião num golpe se a fase também oferecer uma poção, ou em dois golpes sem ela. Com **Olhar atento**, o sensor novo evita a armadilha. As duas builds concluem o mapa por caminhos diferentes, e a constante escolhida permanece nas fases posteriores.
+O personagem entra com `vida = 1`. A armadilha fica no caminho de cima e o guardião, que revida com 1 de dano, no caminho de baixo.
+
+Com **Olhar atento**, o programa acima desvia da armadilha pelo caminho de cima. Com **Pulso firme**, o sensor de armadilha não está liberado, e o caminho é o de baixo: `ataque` inicial 1 mais `DANO_TALENTO` 1 soma 2 e derruba o guardião num golpe. Sem o talento, o guardião sobrevive ao primeiro golpe, revida, e a vida chega a 0.
+
+```
+mover-se para baixo
+virar à esquerda
+enquanto (não cheguei ao destino?)
+    se (existe inimigo à frente?)
+        atacar
+    senão
+        avançar
+```
+
+As duas builds concluem o mapa por caminhos diferentes, e a constante escolhida permanece nas fases posteriores.
 
 ### Fase 12 — A encruzilhada
 
-Quatro saídas, um destino, um guarda e uma parede móvel. Nenhum sensor sozinho diz o caminho.
+Um destino, um guarda e uma parede móvel, que aparece aberta ou fechada a cada tentativa. O personagem começa olhando para a parede móvel, com `vida = 3`. Nenhum sensor sozinho diz o caminho.
 
 ```
-        · → D
-        ↑
-· ← P → [parede móvel]
-        ↓
-        G
+·   ·
+·   P → [parede móvel] → G
+D   ·
 ```
+
+A fase traz dois blocos novos: o sensor `existe passagem à esquerda?`, verdadeiro quando o quadrado à esquerda do olhar está livre, e a ação `recuar`, que dá meia-volta e anda um quadrado.
 
 O jogador combina booleanos com `e` e `ou`, no mesmo encaixe da pergunta.
 
@@ -333,6 +349,8 @@ enquanto (não cheguei ao destino?)
     senão
         avançar
 ```
+
+Com a parede móvel fechada, o primeiro ramo vira à esquerda até contornar o mapa e descer ao destino. Com ela aberta, o personagem passa pela abertura, encontra o guarda, recua e desce pelo outro lado. Perguntar só pela parede leva o personagem contra o guarda; perguntar só pelo inimigo leva contra a parede fechada.
 
 `e` só é verdadeiro quando os dois sensores concordam. `ou` basta um. A comparação `vida <= 2` entra na mesma expressão. A fase pede que o jogador leia uma condição composta e preveja o ramo que vai executar em cada quadrado.
 
