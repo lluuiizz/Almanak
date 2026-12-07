@@ -22,6 +22,7 @@ A aplicação fica disponível em http://localhost:5173.
 | Comando | Descrição |
 | --- | --- |
 | `npm run dev` | Servidor de desenvolvimento com hot reload na porta 5173. |
+| `npm run dev:mock` | Jogo completo, sem banco: usa o motor de `src/backend`. |
 | `npm run build` | Checagem de tipos e build de produção em `dist/`. |
 | `npm run lint` | Análise estática com ESLint (usado na pipeline de CI). |
 | `npm run preview` | Serve localmente o build de produção. |

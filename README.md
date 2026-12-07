@@ -375,11 +375,32 @@ Sensores e comparações ocupam só o cabeçalho da caixa. Ações e chamadas de
 <!-- Preencha nome e, se quiser, papel ou matrícula de cada integrante. -->
 
 | Nome | Papel |
+| --- | --- |
 | Luiz Guilherme C. da Silva  | BackEnd 1 |
 | Lucas de Oliveira | BackEnd 2 |
 | Rafael Styller | QA |
 | Daniel Bigonha | Front/PO |
 | Arthur Teixeira | Database |
+
+## Instalação
+
+É preciso ter Node.js 20 ou superior. Para jogar sem banco nem Docker:
+
+```bash
+git clone https://github.com/lluuiizz/Almanak.git
+cd Almanak
+npm --prefix src/backend install
+npm --prefix src/frontend install
+npm --prefix src/frontend run dev:mock
+```
+
+Depois, abra http://localhost:5173.
+
+Para subir tudo com Docker (banco, API e tela):
+
+```bash
+docker compose up --build
+```
 
 ## Quadro Kanban
 
