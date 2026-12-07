@@ -89,6 +89,14 @@ const TEXTOS = [
       'Seu alforje (bolsa) tem quatro espaços. Um dos baús tem a chave da porta, cada vez em um lugar.',
     dica: 'Repita até o destino: se algum item do alforje é chave, use a chave e avance; senão, avance e pegue.',
   },
+  {
+    nome: 'O talento',
+    conceito: 'Constante',
+    descricao: 'Um atributo permanente entra na conta e não se reatribui.',
+    enunciado:
+      'Use seu talento: ele nunca muda. Em cima há uma armadilha escondida; embaixo, um guardião de força 2.',
+    dica: 'Olhar atento desvia da armadilha por cima. Pulso firme derruba o guardião de um golpe por baixo.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']

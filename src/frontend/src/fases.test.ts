@@ -160,4 +160,27 @@ describe('Soluções do README no motor do servidor', () => {
       ),
     ),
   ])
+  vence(
+    'fase 11 com Olhar atento (#40)',
+    'fase-11',
+    [
+      ateODestino(
+        se(
+          [[sensor('armadilha_frente'), [virar('esquerda'), faz('avancar'), virar('direita')]]],
+          [faz('avancar')],
+        ),
+      ),
+    ],
+    { talento: 'olhar_atento' },
+  )
+  vence(
+    'fase 11 com Pulso firme (#40)',
+    'fase-11',
+    [
+      mover('baixo'),
+      virar('esquerda'),
+      ateODestino(se([[sensor('inimigo_frente'), [faz('atacar')]]], [faz('avancar')])),
+    ],
+    { talento: 'pulso_firme' },
+  )
 })
