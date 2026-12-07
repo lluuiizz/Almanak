@@ -43,6 +43,8 @@ erDiagram
         varchar nome
         varchar conceito
         text descricao
+        text enunciado
+        text dica
         smallint largura
         smallint altura
         smallint limite_de_passos
@@ -131,10 +133,12 @@ Catálogo das doze fases. A `ordem` é única e vale de 1 a 12.
 | nome | `VARCHAR(100)` | NN | | Ex.: Tutorial |
 | conceito | `VARCHAR(100)` | NN | | Ex.: Sequência |
 | descricao | `TEXT` | sim | | Texto curto da fase |
+| enunciado | `TEXT` | NN | | Enunciado completo da missão para exibição no painel |
+| dica | `TEXT` | sim | | Dica tutorial da missão (ausente vai no JSON como `null`) |
 | largura | `SMALLINT` | NN | | `CHECK (largura > 0)` |
 | altura | `SMALLINT` | NN | | `CHECK (altura > 0)` |
 | limite_de_passos | `SMALLINT` | NN | | `DEFAULT 8`. `CHECK (> 0)`. Corta repetição sem fim |
-| tem_neblina | `BOOLEAN` | NN | | `DEFAULT FALSE`. Verdadeiro na fase 5 |
+| tem_neblina | `BOOLEAN` | NN | | `DEFAULT FALSE`. Verdadeiro na fase 5 (devolvido como `temNeblina` na API) |
 | condicao_de_vitoria | `VARCHAR(50)` | NN | | `DEFAULT 'chegar_no_destino'` |
 | inicio_personagem | `JSONB` | NN | | Personagem no início da fase |
 | casas_base | `JSONB` | NN | | Grade modelo, antes do sorteio da tentativa |
@@ -209,7 +213,7 @@ Personagem (`inicio_personagem` e `personagem_final`):
 
 `olhar` é `norte`, `leste`, `sul` ou `oeste`.
 
-Casa (`casas_base` e `casas`), uma lista em ordem de linha:
+Casa (`casas_base` e `casas`), uma lista em ordem de linha com exatamente `largura * altura` itens (índice `y * largura + x`, com `y` crescendo para baixo / `sul` soma `1` em `y`; validado pela constraint `chk_fases_casas_base_tamanho`):
 
 ```json
 { "tipo": "vazio", "marco": true }
@@ -217,13 +221,45 @@ Casa (`casas_base` e `casas`), uma lista em ordem de linha:
 
 `tipo` é `vazio`, `parede`, `destino`, `inimigo`, `item`, `porta`, `espinhos` ou `armadilha`. `marco`, `resistencia`, `dano` e `conteudo` são opcionais.
 
-Ação liberada na fase 1:
+Catálogo de `blocos_liberados` (compartilhado entre banco, API e frontend — Issue `#81`):
 
 ```json
-{ "tipo": "mover", "direcao": "direita" }
+[
+  { "tipo": "mover", "direcao": "esquerda" },
+  { "tipo": "mover", "direcao": "direita" },
+  { "tipo": "mover", "direcao": "cima" },
+  { "tipo": "mover", "direcao": "baixo" },
+  { "tipo": "virar", "sentido": "esquerda" },
+  { "tipo": "virar", "sentido": "direita" },
+  { "tipo": "avancar" },
+  { "tipo": "atacar" },
+  { "tipo": "pegar" },
+  { "tipo": "se" },
+  { "tipo": "sensor", "nome": "parede_frente" }
+]
 ```
 
-Também existem `virar`, `avancar`, `atacar` e `pegar`. Um evento de execução é `{ "bloco", "personagem", "veredito" }`.
+Sensores aceitos em `{ "tipo": "sensor", "nome": ... }`: `parede_frente`, `inimigo_frente`, `item_aqui`, `destino` e `armadilha_frente`. A fase 1 permanece apenas com os quatro `mover`. Blocos futuros (`enquanto`, `repetir`, `rotina`, `chamar`, `comparacao`, `nao`, `e`, `ou`) ainda não possuem entrada de catálogo nesta etapa.
+
+Um evento de execução é `{ "bloco", "personagem", "veredito" }`.
+
+Exemplo mínimo de `INSERT` completo de uma fase (Issue `#72`):
+
+```sql
+INSERT INTO fases (
+    id, ordem, nome, conceito, descricao, enunciado, dica,
+    largura, altura, limite_de_passos, tem_neblina, condicao_de_vitoria,
+    inicio_personagem, casas_base, blocos_liberados
+) VALUES (
+    'fase-exemplo', 2, 'Exemplo', 'Sequência', 'Descrição curta.',
+    'Enunciado completo exibido no painel da missão.',
+    NULL,
+    2, 1, 8, FALSE, 'chegar_no_destino',
+    '{"posicao": {"x": 0, "y": 0}, "olhar": "leste", "vida": 1, "ataque": 1, "alforje": []}'::jsonb,
+    '[{"tipo": "vazio"}, {"tipo": "destino"}]'::jsonb,
+    '[{"tipo": "mover", "direcao": "direita"}, {"tipo": "se"}, {"tipo": "sensor", "nome": "parede_frente"}]'::jsonb
+);
+```
 
 ## 5. Regras do backend sobre esse modelo
 
@@ -240,4 +276,22 @@ O motor e a API aplicam o seguinte. O banco guarda o resultado. Não é uma cons
 
 - `src/database/init/01-schema.sql` cria a extensão `pgcrypto`, os enums, as tabelas e os índices.
 - `src/database/init/02-seeds.sql` carrega os dois talentos, o jogador local e a fase 1.
-- O Compose monta essa pasta em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio.
+- `src/database/init/03-migracao-fases-enunciado-dica.sql` aplica de forma idempotente as colunas `enunciado` e `dica` na tabela `fases` e atualiza os textos da fase 1 sem apagar tentativas nem progresso.
+- `src/database/init/04-migracao-fases-casas-base-check.sql` aplica de forma idempotente a constraint `chk_fases_casas_base_tamanho` (`jsonb_array_length(casas_base) = largura * altura`) em bancos já inicializados.
+- `src/database/scripts/backup.sh` gera dumps `.sql` completos do banco (via container `almanak-db` ou `pg_dump` local) em `src/database/backups/`.
+- `src/database/scripts/restore.sh` restaura um arquivo `.sql` gerado pelo backup (aceita `--yes` para execução não interativa).
+- `src/database/scripts/export-etl.sh` exporta todas as tabelas em `.csv` com cabeçalho UTF-8 como base para rotinas de extração e pipelines de ETL.
+- O Compose monta `src/database/init` em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio; para volumes já inicializados, o backend executa `migrarBancoSeNecessario` na subida.
+
+### Exemplos de backup, restore e exportação
+
+```bash
+# Gerar backup com timestamp em src/database/backups/
+./src/database/scripts/backup.sh
+
+# Restaurar um backup específico
+./src/database/scripts/restore.sh src/database/backups/almanak_YYYYMMDD_HHMMSS.sql --yes
+
+# Exportar tabelas em CSV para análise/ETL
+./src/database/scripts/export-etl.sh
+```

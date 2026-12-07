@@ -23,4 +23,14 @@ export {
 } from "./fases.js";
 export { IDS_DO_CATALOGO, faseDoCatalogo, montarCatalogo } from "./catalogo.js";
 export { executar } from "./motor.js";
-export type { Bloco, BlocoLiberado, Evento, Fase, Progresso, Resultado, Tentativa, Veredito } from "./tipos.js";
+export type {
+  Bloco,
+  BlocoLiberado,
+  Evento,
+  Fase,
+  NomeSensorCatalogo,
+  Progresso,
+  Resultado,
+  Tentativa,
+  Veredito,
+} from "./tipos.js";
