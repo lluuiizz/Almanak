@@ -1,4 +1,4 @@
-import type { Bloco } from "./tipos.js";
+import type { Bloco, BlocoLiberado } from "./tipos.js";
 
 export const SENSORES = [
   "parede_frente",
@@ -78,30 +78,97 @@ export function validarPrograma(entrada: unknown): NoPrograma[] {
   return entrada.map((item) => validarPasso(item));
 }
 
-export function exigirAcoesLiberadas(programa: NoPrograma[], liberados: Bloco[]): Bloco[] {
-  return programa.map((no) => {
-    if (!ehAcao(no) || !liberados.some((item) => mesmaAcao(item, no))) {
+/** Recusa o programa que use, em qualquer nível da árvore, um bloco que a fase não liberou. */
+export function exigirBlocosLiberados(programa: NoPrograma[], liberados: readonly BlocoLiberado[]): void {
+  for (const no of programa) {
+    exigirNoLiberado(no, liberados);
+  }
+}
+
+function exigirNoLiberado(no: NoPrograma, liberados: readonly BlocoLiberado[]): void {
+  switch (no.tipo) {
+    case "mover":
+      exigir(liberados.some((item) => item.tipo === "mover" && item.direcao === no.direcao));
+      return;
+    case "virar":
+      exigir(liberados.some((item) => item.tipo === "virar" && item.sentido === no.sentido));
+      return;
+    case "se":
+      exigirTipo("se", liberados);
+      if (no.senao !== undefined || (no.senaoSe?.length ?? 0) > 0) {
+        exigirTipo("senao", liberados);
+      }
+      for (const ramo of [no, ...(no.senaoSe ?? [])]) {
+        exigirExpressaoLiberada(ramo.pergunta, liberados);
+        exigirBlocosLiberados(ramo.entao, liberados);
+      }
+      exigirBlocosLiberados(no.senao ?? [], liberados);
+      return;
+    case "enquanto":
+      exigirTipo("enquanto", liberados);
+      exigirExpressaoLiberada(no.pergunta, liberados);
+      exigirBlocosLiberados(no.corpo, liberados);
+      return;
+    case "repetir":
+    case "rotina":
+    case "para_cada":
+      exigirTipo(no.tipo, liberados);
+      exigirBlocosLiberados(no.corpo, liberados);
+      return;
+    case "chamar":
+      exigirTipo("rotina", liberados);
+      return;
+    case "valor":
+      // Nenhuma fase libera a escrita; um valor liberado é só para leitura.
       throw new BlocoNaoLiberado();
-    }
-    return no;
-  });
+    default:
+      exigirTipo(no.tipo, liberados);
+  }
 }
 
-export function mesmaAcao(a: Bloco, b: Bloco): boolean {
-  if (a.tipo !== b.tipo) {
-    return false;
+function exigirExpressaoLiberada(expressao: Expressao, liberados: readonly BlocoLiberado[]): void {
+  switch (expressao.tipo) {
+    case "sensor":
+      exigir(liberados.some((item) => item.tipo === "sensor" && item.nome === expressao.nome));
+      return;
+    case "nao":
+      exigirTipo("nao", liberados);
+      exigirExpressaoLiberada(expressao.operando, liberados);
+      return;
+    case "e":
+    case "ou":
+      exigirTipo(expressao.tipo, liberados);
+      exigirExpressaoLiberada(expressao.esquerda, liberados);
+      exigirExpressaoLiberada(expressao.direita, liberados);
+      return;
+    case "comparacao":
+      exigir(liberados.some((item) => item.tipo === "comparacao" && item.operador === expressao.operador));
+      exigirValorLiberado(expressao.esquerda, liberados);
+      exigirValorLiberado(expressao.direita, liberados);
+      return;
+    default:
+      exigirTipo(expressao.tipo, liberados);
   }
-  if (a.tipo === "mover" && b.tipo === "mover") {
-    return a.direcao === b.direcao;
-  }
-  if (a.tipo === "virar" && b.tipo === "virar") {
-    return a.sentido === b.sentido;
-  }
-  return true;
 }
 
-function ehAcao(no: NoPrograma): no is Bloco {
-  return TIPOS_ACAO.has(no.tipo);
+function exigirValorLiberado(valor: Valor, liberados: readonly BlocoLiberado[]): void {
+  if (valor.tipo === "valor") {
+    exigir(liberados.some((item) => item.tipo === "valor" && item.nome === valor.nome));
+  } else if (valor.tipo === "soma") {
+    exigirTipo("soma", liberados);
+    exigirValorLiberado(valor.esquerda, liberados);
+    exigirValorLiberado(valor.direita, liberados);
+  }
+}
+
+function exigirTipo(tipo: string, liberados: readonly BlocoLiberado[]): void {
+  exigir(liberados.some((item) => item.tipo === tipo));
+}
+
+function exigir(liberado: boolean): void {
+  if (!liberado) {
+    throw new BlocoNaoLiberado();
+  }
 }
 
 function validarPasso(entrada: unknown): NoPrograma {

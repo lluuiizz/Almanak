@@ -1,15 +1,23 @@
+import { randomInt } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { BlocoNaoLiberado, ProgramaInvalido, exigirAcoesLiberadas, validarPrograma } from "./arvore.js";
+import { BlocoNaoLiberado, ProgramaInvalido, exigirBlocosLiberados, validarPrograma } from "./arvore.js";
 import { executar } from "./motor.js";
 import {
   JOGADOR_LOCAL,
+  contarPassos,
   type FaseRegistro,
+  type ProgressoRegistro,
   type Repositorio,
   type TentativaRegistro,
 } from "./repositorio.js";
+import { OLHAR_ATENTO, PULSO_FIRME } from "./talentos.js";
 import type { Resultado, Tentativa } from "./tipos.js";
 
 const LIMITE_CORPO = 1_000_000;
+/** Poucas, porque a tela mostra o número do sorteio ao jogador. */
+const SEMENTES_SORTEADAS = 1000;
+const SEMENTE_MAXIMA = 2_147_483_647;
+const TALENTOS: readonly string[] = [PULSO_FIRME, OLHAR_ATENTO];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class ErroHttp extends Error {
@@ -99,11 +107,18 @@ async function rotear(repo: Repositorio, ctx: ContextoRequisicao, res: ServerRes
   }
 
   if (metodo === "POST" && partes.length === 3 && partes[0] === "fases" && partes[2] === "tentativas") {
-    const fase = await repo.buscarFase(decodeURIComponent(partes[1]));
+    const corpo = objeto(ctx.entrada);
+    const semente = lerSemente(corpo.semente);
+    const fase = await repo.buscarFase(decodeURIComponent(partes[1]), semente);
     if (!fase) {
       throw new ErroHttp(404, "fase não encontrada", "nao_encontrado");
     }
-    const tentativa = await repo.abrirTentativa(fase, JOGADOR_LOCAL, 1);
+    const jogadorId = corpo.jogadorId ?? JOGADOR_LOCAL;
+    if (typeof jogadorId !== "string") {
+      throw jogadorNaoEncontrado();
+    }
+    await buscarProgresso(repo, jogadorId);
+    const tentativa = await repo.abrirTentativa(fase, jogadorId, semente);
     responder(ctx, res, 201, corpoTentativa(tentativa));
     return;
   }
@@ -123,14 +138,24 @@ async function rotear(repo: Repositorio, ctx: ContextoRequisicao, res: ServerRes
   }
 
   if (metodo === "GET" && partes.length === 3 && partes[0] === "jogadores" && partes[2] === "progresso") {
-    if (!UUID.test(partes[1])) {
-      throw new ErroHttp(404, "jogador não encontrado", "nao_encontrado");
+    responder(ctx, res, 200, await buscarProgresso(repo, partes[1]));
+    return;
+  }
+
+  if (metodo === "POST" && partes.length === 3 && partes[0] === "jogadores" && partes[2] === "talento") {
+    const { talento } = objeto(ctx.entrada);
+    if (typeof talento !== "string" || !TALENTOS.includes(talento)) {
+      throw new ErroHttp(422, "talento desconhecido", "talento_invalido");
     }
-    const progresso = await repo.buscarProgresso(partes[1]);
-    if (!progresso) {
-      throw new ErroHttp(404, "jogador não encontrado", "nao_encontrado");
+    await buscarProgresso(repo, partes[1]);
+    const escolha = await repo.escolherTalento(partes[1], talento);
+    if (escolha === "jogador_inexistente") {
+      throw jogadorNaoEncontrado();
     }
-    responder(ctx, res, 200, progresso);
+    if (escolha === "ja_escolhido") {
+      throw new ErroHttp(409, "o talento já foi escolhido e é permanente", "talento_ja_escolhido");
+    }
+    responder(ctx, res, 200, await buscarProgresso(repo, partes[1]));
     return;
   }
 
@@ -143,16 +168,21 @@ async function executarPrograma(
   programaInformado: unknown,
 ): Promise<Resultado & { id: string }> {
   const programa = validarPrograma(programaInformado);
-  const acoes = exigirAcoesLiberadas(programa, tentativa.blocosLiberados);
-  const resultado = executar(paraMotor(tentativa, acoes));
+  exigirBlocosLiberados(programa, tentativa.blocosLiberados);
+  const { talento } = await buscarProgresso(repo, tentativa.jogadorId);
+  const resultado = executar(paraMotor(tentativa, programa, talento));
   const id = await repo.registrarExecucao(tentativa, resultado);
   if (resultado.veredito === "vitoria") {
-    await repo.concluirFase(tentativa.jogadorId, tentativa.faseId, resultado.eventos.length);
+    await repo.concluirFase(tentativa.jogadorId, tentativa.faseId, contarPassos(resultado));
   }
   return { id, ...resultado };
 }
 
-function paraMotor(tentativa: TentativaRegistro, programa: Tentativa["programa"]): Tentativa {
+function paraMotor(
+  tentativa: TentativaRegistro,
+  programa: Tentativa["programa"],
+  talento: string | null,
+): Tentativa {
   return {
     semente: tentativa.semente,
     faseId: tentativa.faseId,
@@ -166,7 +196,30 @@ function paraMotor(tentativa: TentativaRegistro, programa: Tentativa["programa"]
     },
     limiteDePassos: tentativa.limiteDePassos,
     programa,
+    talento,
   };
+}
+
+async function buscarProgresso(repo: Repositorio, jogadorId: string): Promise<ProgressoRegistro> {
+  const progresso = UUID.test(jogadorId) ? await repo.buscarProgresso(jogadorId) : null;
+  if (!progresso) {
+    throw jogadorNaoEncontrado();
+  }
+  return progresso;
+}
+
+function jogadorNaoEncontrado(): ErroHttp {
+  return new ErroHttp(404, "jogador não encontrado", "nao_encontrado");
+}
+
+function lerSemente(entrada: unknown): number {
+  if (entrada === undefined) {
+    return randomInt(1, SEMENTES_SORTEADAS + 1);
+  }
+  if (typeof entrada !== "number" || !Number.isInteger(entrada) || entrada < 0 || entrada > SEMENTE_MAXIMA) {
+    throw new ErroHttp(400, "a semente precisa ser um inteiro de 0 a 2147483647", "semente_invalida");
+  }
+  return entrada;
 }
 
 async function buscarTentativa(repo: Repositorio, id: string): Promise<TentativaRegistro> {
@@ -187,6 +240,9 @@ function corpoFase(fase: FaseRegistro) {
     nome: fase.nome,
     conceito: fase.conceito,
     descricao: fase.descricao,
+    enunciado: fase.enunciado,
+    dica: fase.dica,
+    temNeblina: fase.temNeblina ?? false,
     largura: fase.largura,
     altura: fase.altura,
     limiteDePassos: fase.limiteDePassos,
@@ -211,6 +267,7 @@ function corpoTentativa(tentativa: TentativaRegistro) {
       casas: tentativa.casas,
       personagem: tentativa.inicio,
       limiteDePassos: tentativa.limiteDePassos,
+      temNeblina: tentativa.temNeblina,
     },
   };
 }

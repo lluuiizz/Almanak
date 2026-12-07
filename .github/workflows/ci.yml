@@ -7,10 +7,10 @@ on:
 jobs:
   validacao-qa:
     runs-on: ubuntu-latest
-    
+
     services:
       postgres:
-        image: postgres:latest
+        image: postgres:15-alpine
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root
@@ -27,17 +27,25 @@ jobs:
       - name: 📥 Clonar o repositório
         uses: actions/checkout@v4
 
-      - name: ⚙️ Checklist de Qualidade (QA)
+      - name: ⚙️ Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 🧠 Back - instalar, compilar e testar
+        working-directory: src/backend
+        env:
+          TEST_DATABASE_URL: postgres://root:root@localhost:5432/almanak_test
         run: |
-          echo "Iniciando validação do código..."
-          echo "Atenção Front e Back: Quando tiverem testes automatizados, o QA vai habilitá-los aqui!"
-      
-      # Futuramente, descomentar as linhas abaixo conforme a equipe define a stack (Node, Python, etc)
-      # - name: Configurar Node
-      #   uses: actions/setup-node@v4
-      #   with:
-      #     node-version: '20'
-      # - name: Instalar dependências Front
-      #   run: cd src/frontend && npm install
-      # - name: Rodar Lint Front
-      #   run: cd src/frontend && npm run lint
+          npm ci
+          npm run build
+          npm test
+
+      # Os testes do front usam o tsx e o catálogo instalados no back.
+      - name: 🎨 Front - instalar, validar, testar e compilar
+        working-directory: src/frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build

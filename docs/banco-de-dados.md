@@ -182,7 +182,7 @@ Um Play aceito. Programa recusado pela fase não gera linha e não altera `casas
 | tentativa_id | `UUID` | NN | FK → `tentativas.id` | `ON DELETE CASCADE` |
 | programa | `JSONB` | NN | | Árvore enviada naquele Play |
 | veredito | `veredito_execucao` | NN | | Enum abaixo |
-| passos_executados | `SMALLINT` | NN | | `DEFAULT 0`. Quantidade de eventos |
+| passos_executados | `SMALLINT` | NN | | `DEFAULT 0`. Quantidade de ações executadas. Decisões e voltas de laço não contam |
 | eventos | `JSONB` | NN | | Lista ordenada para a animação |
 | personagem_final | `JSONB` | NN | | Personagem ao fim. Na falha, volta ao início |
 | executada_em | `TIMESTAMPTZ` | NN | | `DEFAULT NOW()` |
@@ -215,7 +215,7 @@ Casa (`casas_base` e `casas`), uma lista em ordem de linha:
 { "tipo": "vazio", "marco": true }
 ```
 
-`tipo` é `vazio`, `parede`, `destino`, `inimigo`, `item`, `porta`, `espinhos` ou `armadilha`. `marco`, `resistencia`, `dano` e `conteudo` são opcionais.
+`tipo` é `vazio`, `parede`, `destino`, `inimigo`, `item`, `porta`, `portao`, `espinhos` ou `armadilha`. `marco`, `resistencia`, `dano`, `conteudo`, `liberaDestino` e `aberto` são opcionais.
 
 Ação liberada na fase 1:
 
@@ -223,21 +223,23 @@ Ação liberada na fase 1:
 { "tipo": "mover", "direcao": "direita" }
 ```
 
-Também existem `virar`, `avancar`, `atacar` e `pegar`. Um evento de execução é `{ "bloco", "personagem", "veredito" }`.
+Também existem `virar`, `avancar`, `recuar`, `atacar`, `pegar` e `usar`. Um evento de execução é `{ "tipo", "caminho", "bloco", "personagem", "veredito" }`, em que `tipo` é `acao`, `ramo`, `laco` ou `chamada`.
 
 ## 5. Regras do backend sobre esse modelo
 
 O motor e a API aplicam o seguinte. O banco guarda o resultado. Não é uma constraint em todas as linhas.
 
-- Abrir uma tentativa copia `casas_base` e `inicio_personagem` da fase e grava a semente. Outro Play na mesma tentativa usa essas colunas de novo.
+- A API grava o catálogo de `src/backend/src/catalogo.ts` em `fases` sempre que sobe. `casas_base` guarda o mapa da semente 1.
+- Abrir uma tentativa sorteia a semente, monta o mapa da fase com ela e grava os dois. Outro Play na mesma tentativa usa essas colunas de novo.
 - Só um programa aceito atualiza `programa_atual` e insere em `execucoes`. Bloco fora da paleta, sensor no corpo de uma ação, ação no lugar da pergunta ou escrita em `DANO_TALENTO` não gravam nada.
 - `vitoria` insere ou atualiza `progresso_fases`. Os outros vereditos não marcam a fase como concluída.
 - Na falha, `personagem_final` é o início da tentativa. Na vitória, é o personagem em cima do destino.
 - O talento do jogador não é apagado no Play. Vida e ataque da tentativa seguinte nascem outra vez do início da fase.
-- A fase 1 só executa uma lista plana de movimentos. O JSON já aceita a árvore das fases seguintes. O motor dessas fases ainda não está nesta sprint.
+- O talento só é gravado uma vez. Uma segunda escolha é recusada.
+- A paleta da fase vale para a árvore inteira: um bloco não liberado dentro de um `se`, de um laço ou de uma pergunta também é recusado.
 
 ## 6. Arquivos
 
 - `src/database/init/01-schema.sql` cria a extensão `pgcrypto`, os enums, as tabelas e os índices.
-- `src/database/init/02-seeds.sql` carrega os dois talentos, o jogador local e a fase 1.
+- `src/database/init/02-seeds.sql` carrega os dois talentos, o jogador local e a fase 1. As outras fases são gravadas pela API.
 - O Compose monta essa pasta em `/docker-entrypoint-initdb.d`. Os scripts rodam quando o volume do Postgres nasce vazio.

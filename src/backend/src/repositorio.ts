@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { NoPrograma } from "./arvore.js";
-import type { Bloco, Casa, Personagem, Resultado } from "./tipos.js";
+import { IDS_DO_CATALOGO, faseDoCatalogo, fichaDaFase } from "./catalogo.js";
+import type { BlocoLiberado, Casa, Personagem, Resultado } from "./tipos.js";
 
 export const JOGADOR_LOCAL = "00000000-0000-0000-0000-000000000001";
 
@@ -11,14 +12,22 @@ export interface FaseRegistro {
   nome: string;
   conceito: string;
   descricao: string | null;
+  enunciado?: string;
+  dica?: string;
+  temNeblina?: boolean;
   largura: number;
   altura: number;
   limiteDePassos: number;
   condicaoDeVitoria: string;
   inicio: Personagem;
   casas: Casa[];
-  blocosLiberados: Bloco[];
+  blocosLiberados: BlocoLiberado[];
 }
+
+/** Semente das fichas do catálogo. Cada tentativa sorteia a sua. */
+export const SEMENTE_DO_CATALOGO = 1;
+
+export type EscolhaDeTalento = "escolhido" | "ja_escolhido" | "jogador_inexistente";
 
 export interface TentativaRegistro {
   id: string;
@@ -30,8 +39,9 @@ export interface TentativaRegistro {
   limiteDePassos: number;
   inicio: Personagem;
   casas: Casa[];
+  temNeblina: boolean;
   programaAtual: NoPrograma[];
-  blocosLiberados: Bloco[];
+  blocosLiberados: BlocoLiberado[];
 }
 
 export interface ProgressoRegistro {
@@ -41,27 +51,13 @@ export interface ProgressoRegistro {
 
 export interface Repositorio {
   listarFases(): Promise<FaseRegistro[]>;
-  buscarFase(id: string): Promise<FaseRegistro | null>;
+  buscarFase(id: string, semente?: number): Promise<FaseRegistro | null>;
   abrirTentativa(fase: FaseRegistro, jogadorId: string, semente: number): Promise<TentativaRegistro>;
   buscarTentativa(id: string): Promise<TentativaRegistro | null>;
   registrarExecucao(tentativa: TentativaRegistro, resultado: Resultado): Promise<string>;
   concluirFase(jogadorId: string, faseId: string, passos: number): Promise<void>;
   buscarProgresso(jogadorId: string): Promise<ProgressoRegistro | null>;
-}
-
-interface FaseRow {
-  id: string;
-  ordem: number;
-  nome: string;
-  conceito: string;
-  descricao: string | null;
-  largura: number;
-  altura: number;
-  limite_de_passos: number;
-  condicao_de_vitoria: string;
-  inicio_personagem: Personagem;
-  casas_base: Casa[];
-  blocos_liberados: Bloco[];
+  escolherTalento(jogadorId: string, talento: string): Promise<EscolhaDeTalento>;
 }
 
 interface TentativaRow {
@@ -74,34 +70,19 @@ interface TentativaRow {
   limite_de_passos: number;
   inicio_personagem: Personagem;
   casas: Casa[];
+  tem_neblina: boolean;
   programa_atual: NoPrograma[];
-  blocos_liberados: Bloco[];
+  blocos_liberados: BlocoLiberado[];
 }
 
 export function criarRepositorioPg(pool: Pool): Repositorio {
   return {
     async listarFases() {
-      const resultado = await pool.query<FaseRow>(
-        `SELECT id, ordem, nome, conceito, descricao, largura, altura,
-                limite_de_passos, condicao_de_vitoria,
-                inicio_personagem, casas_base, blocos_liberados
-         FROM fases
-         ORDER BY ordem`,
-      );
-      return resultado.rows.map(mapearFase);
+      return fasesDoCatalogo();
     },
 
-    async buscarFase(id) {
-      const resultado = await pool.query<FaseRow>(
-        `SELECT id, ordem, nome, conceito, descricao, largura, altura,
-                limite_de_passos, condicao_de_vitoria,
-                inicio_personagem, casas_base, blocos_liberados
-         FROM fases
-         WHERE id = $1`,
-        [id],
-      );
-      const row = resultado.rows[0];
-      return row ? mapearFase(row) : null;
+    async buscarFase(id, semente = SEMENTE_DO_CATALOGO) {
+      return buscarNoCatalogo(id, semente);
     },
 
     async abrirTentativa(fase, jogadorId, semente) {
@@ -134,7 +115,7 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
       const resultado = await pool.query<TentativaRow>(
         `SELECT t.id, t.jogador_id, t.fase_id, t.semente, t.largura, t.altura,
                 t.limite_de_passos, t.inicio_personagem, t.casas, t.programa_atual,
-                f.blocos_liberados
+                f.tem_neblina, f.blocos_liberados
          FROM tentativas t
          JOIN fases f ON f.id = t.fase_id
          WHERE t.id = $1`,
@@ -157,7 +138,7 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
             tentativa.id,
             JSON.stringify(resultadoExecucao.programa),
             resultadoExecucao.veredito,
-            resultadoExecucao.eventos.length,
+            contarPassos(resultadoExecucao),
             JSON.stringify(resultadoExecucao.eventos),
             JSON.stringify(resultadoExecucao.personagem),
           ],
@@ -211,37 +192,67 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
         talento: jogador.rows[0].talento_id,
       };
     },
+
+    async escolherTalento(jogadorId, talento) {
+      const alterado = await pool.query(
+        `UPDATE jogadores
+         SET talento_id = $2, atualizado_em = NOW()
+         WHERE id = $1 AND talento_id IS NULL`,
+        [jogadorId, talento],
+      );
+      if (alterado.rowCount === 1) {
+        return "escolhido";
+      }
+      const jogador = await pool.query(`SELECT 1 FROM jogadores WHERE id = $1`, [jogadorId]);
+      return jogador.rowCount === 1 ? "ja_escolhido" : "jogador_inexistente";
+    },
   };
 }
 
-export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): RepositorioMemoria {
-  const fases: FaseRegistro[] = [
-    {
-      id: "fase-1",
-      ordem: 1,
-      nome: "Tutorial",
-      conceito: "Sequência",
-      descricao: "Um e dois passos até o destino.",
-      largura: 3,
-      altura: 1,
-      limiteDePassos: 8,
-      condicaoDeVitoria: "chegar_no_destino",
-      inicio: {
-        posicao: { x: 0, y: 0 },
-        olhar: "leste",
-        vida: 1,
-        ataque: 1,
-        alforje: [],
-      },
-      casas: [{ tipo: "vazio" }, { tipo: "vazio", marco: true }, { tipo: "destino" }],
-      blocosLiberados: [
-        { tipo: "mover", direcao: "esquerda" },
-        { tipo: "mover", direcao: "direita" },
-        { tipo: "mover", direcao: "cima" },
-        { tipo: "mover", direcao: "baixo" },
+/**
+ * Grava em `fases` o catálogo do código, de que dependem as chaves estrangeiras.
+ * Roda na subida da API, para valer também num volume criado só com a fase 1.
+ */
+export async function sincronizarCatalogo(pool: Pool): Promise<void> {
+  for (const fase of fasesDoCatalogo()) {
+    await pool.query(
+      `INSERT INTO fases (
+         id, ordem, nome, conceito, descricao, largura, altura, limite_de_passos,
+         tem_neblina, condicao_de_vitoria, inicio_personagem, casas_base, blocos_liberados
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13::jsonb)
+       ON CONFLICT (id) DO UPDATE SET
+         ordem = EXCLUDED.ordem,
+         nome = EXCLUDED.nome,
+         conceito = EXCLUDED.conceito,
+         descricao = EXCLUDED.descricao,
+         largura = EXCLUDED.largura,
+         altura = EXCLUDED.altura,
+         limite_de_passos = EXCLUDED.limite_de_passos,
+         tem_neblina = EXCLUDED.tem_neblina,
+         condicao_de_vitoria = EXCLUDED.condicao_de_vitoria,
+         inicio_personagem = EXCLUDED.inicio_personagem,
+         casas_base = EXCLUDED.casas_base,
+         blocos_liberados = EXCLUDED.blocos_liberados`,
+      [
+        fase.id,
+        fase.ordem,
+        fase.nome,
+        fase.conceito,
+        fase.descricao,
+        fase.largura,
+        fase.altura,
+        fase.limiteDePassos,
+        fase.temNeblina ?? false,
+        fase.condicaoDeVitoria,
+        JSON.stringify(fase.inicio),
+        JSON.stringify(fase.casas),
+        JSON.stringify(fase.blocosLiberados),
       ],
-    },
-  ];
+    );
+  }
+}
+
+export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): RepositorioMemoria {
   const tentativas: TentativaRegistro[] = [];
   const execucoes: { id: string; tentativaId: string; resultado: Resultado }[] = [];
   const concluidas: { jogadorId: string; faseId: string; passos: number }[] = [];
@@ -254,11 +265,10 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
       talento = valor;
     },
     async listarFases() {
-      return fases.map(clonarFase);
+      return fasesDoCatalogo();
     },
-    async buscarFase(id) {
-      const fase = fases.find((item) => item.id === id);
-      return fase ? clonarFase(fase) : null;
+    async buscarFase(id, semente = SEMENTE_DO_CATALOGO) {
+      return buscarNoCatalogo(id, semente);
     },
     async abrirTentativa(fase, jogadorId, semente) {
       const tentativa: TentativaRegistro = {
@@ -271,6 +281,7 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
         limiteDePassos: fase.limiteDePassos,
         inicio: clonarPersonagem(fase.inicio),
         casas: fase.casas.map((casa) => ({ ...casa })),
+        temNeblina: fase.temNeblina ?? false,
         programaAtual: [],
         blocosLiberados: fase.blocosLiberados.map((bloco) => ({ ...bloco })),
       };
@@ -286,7 +297,7 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
       execucoes.push({ id, tentativaId: tentativa.id, resultado });
       const guardada = tentativas.find((item) => item.id === tentativa.id);
       if (guardada) {
-        guardada.programaAtual = resultado.programa.map((bloco) => ({ ...bloco }));
+        guardada.programaAtual = structuredClone(resultado.programa);
       }
       return id;
     },
@@ -307,6 +318,16 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
         talento,
       };
     },
+    async escolherTalento(jogadorId, valor) {
+      if (jogadorId !== JOGADOR_LOCAL) {
+        return "jogador_inexistente";
+      }
+      if (talento !== null) {
+        return "ja_escolhido";
+      }
+      talento = valor;
+      return "escolhido";
+    },
   };
 
   return repo;
@@ -318,21 +339,17 @@ export interface RepositorioMemoria extends Repositorio {
   definirTalento(valor: string | null): void;
 }
 
-function mapearFase(row: FaseRow): FaseRegistro {
-  return {
-    id: row.id,
-    ordem: row.ordem,
-    nome: row.nome,
-    conceito: row.conceito,
-    descricao: row.descricao,
-    largura: row.largura,
-    altura: row.altura,
-    limiteDePassos: row.limite_de_passos,
-    condicaoDeVitoria: row.condicao_de_vitoria,
-    inicio: clonarPersonagem(row.inicio_personagem),
-    casas: row.casas_base.map((casa) => ({ ...casa })),
-    blocosLiberados: row.blocos_liberados.map((bloco) => ({ ...bloco })),
-  };
+export function contarPassos(resultado: Resultado): number {
+  return resultado.eventos.filter((evento) => evento.tipo === "acao" && evento.veredito !== "limite_de_passos").length;
+}
+
+function fasesDoCatalogo(): FaseRegistro[] {
+  return IDS_DO_CATALOGO.flatMap((id) => buscarNoCatalogo(id, SEMENTE_DO_CATALOGO) ?? []);
+}
+
+function buscarNoCatalogo(id: string, semente: number): FaseRegistro | null {
+  const fase = faseDoCatalogo(id, semente);
+  return fase ? fichaDaFase(fase) : null;
 }
 
 function mapearTentativa(row: TentativaRow): TentativaRegistro {
@@ -346,17 +363,9 @@ function mapearTentativa(row: TentativaRow): TentativaRegistro {
     limiteDePassos: row.limite_de_passos,
     inicio: clonarPersonagem(row.inicio_personagem),
     casas: row.casas.map((casa) => ({ ...casa })),
+    temNeblina: row.tem_neblina,
     programaAtual: Array.isArray(row.programa_atual) ? row.programa_atual : [],
     blocosLiberados: row.blocos_liberados.map((bloco) => ({ ...bloco })),
-  };
-}
-
-function clonarFase(fase: FaseRegistro): FaseRegistro {
-  return {
-    ...fase,
-    inicio: clonarPersonagem(fase.inicio),
-    casas: fase.casas.map((casa) => ({ ...casa })),
-    blocosLiberados: fase.blocosLiberados.map((bloco) => ({ ...bloco })),
   };
 }
 
@@ -365,7 +374,7 @@ function clonarTentativa(tentativa: TentativaRegistro): TentativaRegistro {
     ...tentativa,
     inicio: clonarPersonagem(tentativa.inicio),
     casas: tentativa.casas.map((casa) => ({ ...casa })),
-    programaAtual: tentativa.programaAtual.map((bloco) => ({ ...bloco }) as NoPrograma),
+    programaAtual: structuredClone(tentativa.programaAtual),
     blocosLiberados: tentativa.blocosLiberados.map((bloco) => ({ ...bloco })),
   };
 }

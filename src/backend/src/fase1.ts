@@ -1,4 +1,4 @@
-import { exigirAcoesLiberadas, type NoPrograma } from "./arvore.js";
+import { exigirBlocosLiberados, type NoPrograma } from "./arvore.js";
 import { executar } from "./motor.js";
 import { clonarPersonagem } from "./personagem.js";
 import type { Bloco, Fase, Personagem, Progresso, Resultado, Tentativa } from "./tipos.js";
@@ -77,7 +77,8 @@ export function tentativaDaFase1(programa: Bloco[]): Tentativa {
 }
 
 export function executarFase1(programa: Bloco[]): Resultado {
-  return executar(tentativaDaFase1(exigirAcoesLiberadas(programa, BLOCOS_DA_FASE_1)));
+  exigirBlocosLiberados(programa, BLOCOS_DA_FASE_1);
+  return executar(tentativaDaFase1(programa));
 }
 
 function copiarProgresso(progresso: Progresso): Progresso {

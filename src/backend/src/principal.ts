@@ -1,9 +1,10 @@
 import { criarServidor } from "./aplicacao.js";
 import { criarPool } from "./db.js";
-import { criarRepositorioPg } from "./repositorio.js";
+import { criarRepositorioPg, sincronizarCatalogo } from "./repositorio.js";
 
 const porta = Number(process.env.PORT ?? 3000);
 const pool = criarPool();
+await sincronizarCatalogo(pool);
 const servidor = criarServidor(criarRepositorioPg(pool));
 
 servidor.listen(porta, "0.0.0.0", () => {

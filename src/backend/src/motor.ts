@@ -34,6 +34,9 @@ interface Validacao extends Restricoes {
 
 const PROFUNDIDADE_MAXIMA_DE_CHAMADAS = 64;
 
+/** Decisões não gastam passo: sem este teto, `repetir` com corpo vazio geraria eventos sem fim. */
+const MAXIMO_DE_EVENTOS = 1000;
+
 interface Execucao {
   readonly tentativa: Tentativa;
   readonly eventos: Evento[];
@@ -151,10 +154,10 @@ function exigirExecutavel(nos: NoPrograma[], validacao: Validacao, naFolhaPrinci
 
 function executarLista(execucao: Execucao, nos: NoPrograma[], caminho: Caminho): void {
   for (const [indice, no] of nos.entries()) {
-    executarNo(execucao, no, [...caminho, indice]);
     if (execucao.fim) {
       return;
     }
+    executarNo(execucao, no, [...caminho, indice]);
   }
 }
 
@@ -308,12 +311,11 @@ function interrupcaoAntesDoPasso(execucao: Execucao): Veredito | null {
 }
 
 function registrarAcao(execucao: Execucao, caminho: Caminho, bloco: Bloco, veredito: Veredito): void {
-  execucao.eventos.push({ tipo: "acao", caminho, bloco, personagem: clonarPersonagem(execucao.personagem), veredito });
-  encerrarSeDecidido(execucao, veredito);
+  registrar(execucao, { tipo: "acao", caminho, bloco, personagem: clonarPersonagem(execucao.personagem), veredito });
 }
 
 function registrarRamo(execucao: Execucao, caminho: Caminho, no: NoSe, ramo: RamoEscolhido): void {
-  execucao.eventos.push({
+  registrar(execucao, {
     tipo: "ramo",
     caminho,
     bloco: no,
@@ -331,7 +333,7 @@ function registrarLaco(
   situacao: SituacaoDoLaco,
   veredito: Veredito = "sem_vitoria",
 ): void {
-  execucao.eventos.push({
+  registrar(execucao, {
     tipo: "laco",
     caminho,
     bloco: no,
@@ -340,11 +342,10 @@ function registrarLaco(
     personagem: clonarPersonagem(execucao.personagem),
     veredito,
   });
-  encerrarSeDecidido(execucao, veredito);
 }
 
 function registrarChamada(execucao: Execucao, caminho: Caminho, no: NoChamar, veredito: Veredito): void {
-  execucao.eventos.push({
+  registrar(execucao, {
     tipo: "chamada",
     caminho,
     bloco: no,
@@ -352,10 +353,15 @@ function registrarChamada(execucao: Execucao, caminho: Caminho, no: NoChamar, ve
     personagem: clonarPersonagem(execucao.personagem),
     veredito,
   });
-  encerrarSeDecidido(execucao, veredito);
 }
 
-function encerrarSeDecidido(execucao: Execucao, veredito: Veredito): void {
+function registrar(execucao: Execucao, evento: Evento): void {
+  const estourou = evento.veredito === "sem_vitoria" && execucao.eventos.length + 1 >= MAXIMO_DE_EVENTOS;
+  if (estourou) {
+    execucao.aviso = "repeticao_sem_fim";
+  }
+  const veredito = estourou ? "limite_de_passos" : evento.veredito;
+  execucao.eventos.push({ ...evento, veredito });
   if (veredito !== "sem_vitoria") {
     execucao.fim = veredito;
   }

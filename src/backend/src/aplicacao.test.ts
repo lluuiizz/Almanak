@@ -26,11 +26,11 @@ describe("API da fase 1", { concurrency: false }, () => {
     });
   });
 
-  it("lista a fase 1 e os quatro movimentos", async () => {
+  it("lista as doze fases, com os quatro movimentos na primeira", async () => {
     const resposta = await pedir(porta, "GET", "/fases");
 
     assert.equal(resposta.status, 200);
-    assert.equal(resposta.json.fases.length, 1);
+    assert.equal(resposta.json.fases.length, 12);
     assert.equal(resposta.json.fases[0].id, "fase-1");
     assert.deepEqual(
       resposta.json.fases[0].blocosLiberados.map((bloco: { direcao: string }) => bloco.direcao),
@@ -39,7 +39,7 @@ describe("API da fase 1", { concurrency: false }, () => {
   });
 
   it("abre a tentativa com semente e estado inicial visível", async () => {
-    const resposta = await pedir(porta, "POST", "/fases/fase-1/tentativas", {});
+    const resposta = await pedir(porta, "POST", "/fases/fase-1/tentativas", { semente: 1 });
 
     assert.equal(resposta.status, 201);
     assert.equal(resposta.json.semente, 1);

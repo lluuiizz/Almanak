@@ -12,7 +12,13 @@ import {
   criarFase10,
   criarFase12,
 } from "./fases.js";
+import { TEXTOS, type TextosDaFase } from "./textos.js";
 import type { Fase } from "./tipos.js";
+
+export interface FichaDaFase extends Fase, TextosDaFase {
+  ordem: number;
+  temNeblina: boolean;
+}
 
 type FabricaDeFase = (semente: number) => Fase;
 
@@ -40,4 +46,12 @@ export function faseDoCatalogo(id: string, semente: number): Fase | null {
 
 export function montarCatalogo(semente: number): Fase[] {
   return [...FABRICAS.values()].map((fabrica) => structuredClone(fabrica(semente)));
+}
+
+export function fichaDaFase(fase: Fase): FichaDaFase {
+  const indice = IDS_DO_CATALOGO.indexOf(fase.id);
+  if (indice < 0) {
+    throw new Error(`fase fora do catálogo: ${fase.id}`);
+  }
+  return { ...fase, ...TEXTOS[indice], ordem: indice + 1, temNeblina: fase.temNeblina ?? false };
 }

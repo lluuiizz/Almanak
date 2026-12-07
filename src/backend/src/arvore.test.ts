@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BlocoNaoLiberado, ProgramaInvalido, exigirAcoesLiberadas, validarPrograma } from "./arvore.js";
+import { BlocoNaoLiberado, ProgramaInvalido, exigirBlocosLiberados, validarPrograma } from "./arvore.js";
 import { BLOCOS_DA_FASE_1 } from "./fase1.js";
 
 describe("árvore de blocos", () => {
@@ -128,14 +128,14 @@ describe("árvore de blocos", () => {
       { tipo: "mover", direcao: "direita" },
     ]);
 
-    assert.equal(exigirAcoesLiberadas(programa, BLOCOS_DA_FASE_1).length, 2);
+    assert.doesNotThrow(() => exigirBlocosLiberados(programa, BLOCOS_DA_FASE_1));
     assert.throws(
-      () => exigirAcoesLiberadas(validarPrograma([{ tipo: "atacar" }]), BLOCOS_DA_FASE_1),
+      () => exigirBlocosLiberados(validarPrograma([{ tipo: "atacar" }]), BLOCOS_DA_FASE_1),
       BlocoNaoLiberado,
     );
     assert.throws(
       () =>
-        exigirAcoesLiberadas(
+        exigirBlocosLiberados(
           validarPrograma([
             {
               tipo: "se",
