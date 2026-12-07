@@ -3,6 +3,7 @@ import type {
   Condicao,
   Instrucao,
   Sensor,
+  VariavelPersonagem,
   Bloco,
   Casa,
   Direcao,
@@ -381,12 +382,25 @@ export function recursosLiberadosAteAFase(ordemOuId: number | string): Set<strin
   return liberados
 }
 
-function condicaoPermitidaPeloCatalogo(condicao: Condicao, liberados: Set<string>): boolean {
+function condicaoPermitidaPeloCatalogo(condicao: Condicao | null, liberados: Set<string>): boolean {
+  if (condicao === null) {
+    return true
+  }
   if (condicao.tipo === 'sensor') {
     return liberados.has(condicao.sensor)
   }
   if (condicao.tipo === 'nao') {
     return liberados.has('nao') && condicaoPermitidaPeloCatalogo(condicao.condicao, liberados)
+  }
+  if (condicao.tipo === 'e' || condicao.tipo === 'ou') {
+    return (
+      liberados.has(condicao.tipo) &&
+      condicaoPermitidaPeloCatalogo(condicao.esquerda, liberados) &&
+      condicaoPermitidaPeloCatalogo(condicao.direita, liberados)
+    )
+  }
+  if (condicao.tipo === 'alforje_contem') {
+    return liberados.has('alforje_contem')
   }
   return liberados.has('comparacao')
 }
@@ -672,31 +686,59 @@ function lerSensor(
 }
 
 export function avaliarCondicao(
-  condicao: Condicao,
+  condicao: Condicao | null,
   personagem: Personagem,
   mapa: Pick<Tentativa, 'casas' | 'largura' | 'altura'>,
 ): boolean {
+  if (condicao === null) {
+    return false
+  }
   switch (condicao.tipo) {
     case 'sensor':
       return lerSensor(condicao.sensor, personagem, mapa)
     case 'nao':
       return !avaliarCondicao(condicao.condicao, personagem, mapa)
+    case 'e':
+      return (
+        avaliarCondicao(condicao.esquerda, personagem, mapa) &&
+        avaliarCondicao(condicao.direita, personagem, mapa)
+      )
+    case 'ou':
+      return (
+        avaliarCondicao(condicao.esquerda, personagem, mapa) ||
+        avaliarCondicao(condicao.direita, personagem, mapa)
+      )
+    case 'alforje_contem':
+      return personagem.alforje.includes(condicao.item)
     case 'comparacao': {
-      const valor = personagem[condicao.esquerda]
+      const valor = lerValor(condicao.esquerda, personagem, mapa)
+      const outro = lerValor(condicao.direita, personagem, mapa)
       switch (condicao.operador) {
         case '>=':
-          return valor >= condicao.direita
+          return valor >= outro
         case '<=':
-          return valor <= condicao.direita
+          return valor <= outro
         case '>':
-          return valor > condicao.direita
+          return valor > outro
         case '<':
-          return valor < condicao.direita
+          return valor < outro
         case '==':
-          return valor === condicao.direita
+          return valor === outro
       }
     }
   }
+}
+
+function lerValor(
+  valor: number | VariavelPersonagem,
+  personagem: Personagem,
+  mapa: Pick<Tentativa, 'casas'>,
+): number {
+  if (typeof valor === 'number') return valor
+  if (valor === 'resistencia_porta') {
+    return mapa.casas.find((casa) => casa.tipo === 'porta')?.resistencia ?? 1
+  }
+  return personagem[valor]
 }
 
 /**
@@ -759,9 +801,22 @@ export function interpretarArvore(
     return condicao !== null && avaliarCondicao(condicao, personagem, mapa)
   }
 
+  const rotinas = new Map(
+    programa.flatMap((instrucao) => (instrucao.tipo === 'rotina' ? [[instrucao.nome, instrucao.corpo]] : [])) as [
+      string,
+      Instrucao[],
+    ][],
+  )
+
   function executarLista(lista: Instrucao[]) {
     for (const instrucao of lista) {
       switch (instrucao.tipo) {
+        case 'rotina':
+          break
+        case 'chamar':
+          contarVolta()
+          executarLista(rotinas.get(instrucao.nome) ?? [])
+          break
         case 'se': {
           const ramo = instrucao.ramos.find((r) => testar(r.condicao))
           if (ramo) executarLista(ramo.corpo)
@@ -814,7 +869,10 @@ export function rotuloBloco(bloco: Bloco): string {
     return bloco.sentido === 'esquerda' ? 'Virar à esquerda' : 'Virar à direita'
   }
   if (bloco.tipo === 'avancar') return 'Avançar'
+  if (bloco.tipo === 'recuar') return 'Recuar'
   if (bloco.tipo === 'atacar') return 'Atacar'
+  if (bloco.tipo === 'usar') return `Usar ${bloco.item}`
+  if (bloco.tipo === 'chamar') return `Chamar ${bloco.nome}`
   return 'Pegar'
 }
 
@@ -830,7 +888,10 @@ export function iconeBloco(bloco: Bloco): string {
   }
   if (bloco.tipo === 'virar') return bloco.sentido === 'esquerda' ? '↶' : '↷'
   if (bloco.tipo === 'avancar') return '▲'
+  if (bloco.tipo === 'recuar') return '▼'
   if (bloco.tipo === 'atacar') return '⚔'
+  if (bloco.tipo === 'usar') return '🔑'
+  if (bloco.tipo === 'chamar') return '↪'
   return '✦'
 }
 
@@ -842,9 +903,8 @@ export function mensagemVeredito(veredito: Veredito, parouNoMarcoX: boolean): {
   switch (veredito) {
     case 'vitoria':
       return {
-        titulo: 'Fase concluída! Você chegou ao Destino!',
-        detalhe:
-          'Você montou um algoritmo sequencial de dois passos à direita e conduziu o personagem até o destino.',
+        titulo: 'Fase concluída! Você chegou na bandeira!',
+        detalhe: 'Seu programa levou o personagem até a chegada. A próxima fase já está liberada.',
         tom: 'sucesso',
       }
     case 'parede':
