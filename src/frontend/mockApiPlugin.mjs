@@ -17,6 +17,14 @@ const TEXTOS = [
       'Leve o personagem até o Destino. Clique nos blocos para montar o caminho e aperte Play.',
     dica: 'O Destino está a dois passos para a direita.',
   },
+  {
+    nome: 'A curva',
+    conceito: 'Ordem',
+    descricao: 'A sequência fica longa e a ordem passa a importar.',
+    enunciado:
+      'O caminho faz uma curva. A ordem dos movimentos importa: descer cedo demais encosta o personagem na parede.',
+    dica: 'Siga à direita até o canto e só depois desça até o Destino.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']

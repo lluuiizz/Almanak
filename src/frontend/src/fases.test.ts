@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { validarPrograma } from '../../backend/src/arvore'
+import { faseDoCatalogo } from '../../backend/src/catalogo'
+import { abrirTentativa } from '../../backend/src/fase1'
+import { executar } from '../../backend/src/motor'
+import { normalizarFase, normalizarTentativa } from './apiFases'
+import { localizarCaminho, montarPrograma, novoId, type NoPrograma, type Rotina } from './programa'
+import { casasDepoisDoEvento } from './reproducao'
+import type { Bloco, Condicao, Evento, Sensor, Valor } from './tipos'
+
+/*
+ * As soluções do README, montadas como o jogador as monta no programador e
+ * executadas no motor do servidor.
+ */
+
+const acao = (bloco: Bloco): NoPrograma => ({ id: novoId(), tipo: 'acao', bloco })
+const mover = (direcao: 'direita' | 'baixo' | 'cima') => acao({ tipo: 'mover', direcao })
+const virar = (sentido: 'esquerda' | 'direita') => acao({ tipo: 'virar', sentido })
+const faz = (tipo: 'avancar' | 'atacar' | 'pegar' | 'recuar') => acao({ tipo })
+const sensor = (nome: Sensor): Condicao => ({ tipo: 'sensor', nome })
+const nao = (operando: Condicao): Condicao => ({ tipo: 'nao', operando })
+const valor = (nome: string): Valor => ({ tipo: 'valor', nome })
+const se = (ramos: [Condicao, NoPrograma[]][], senao: NoPrograma[] | null = null): NoPrograma => ({
+  id: novoId(),
+  tipo: 'se',
+  ramos: ramos.map(([condicao, corpo]) => ({ id: novoId(), condicao, corpo })),
+  senao,
+})
+const enquanto = (condicao: Condicao, ...corpo: NoPrograma[]): NoPrograma => ({
+  id: novoId(),
+  tipo: 'enquanto',
+  condicao,
+  corpo,
+})
+const repetir = (vezes: number, ...corpo: NoPrograma[]): NoPrograma => ({
+  id: novoId(),
+  tipo: 'repetir',
+  vezes,
+  corpo,
+})
+const ateODestino = (...corpo: NoPrograma[]) => enquanto(nao(sensor('destino')), ...corpo)
+
+function jogar(
+  faseId: string,
+  principal: NoPrograma[],
+  { semente = 1, talento = null, rotinas = [] }: { semente?: number; talento?: string | null; rotinas?: Rotina[] } = {},
+) {
+  const fase = faseDoCatalogo(faseId, semente)
+  assert.ok(fase)
+  // Ida e volta em JSON: o que trafega no Play.
+  const enviado = JSON.parse(JSON.stringify(montarPrograma(principal, rotinas)))
+  const resultado = executar(abrirTentativa(fase, validarPrograma(enviado), semente, talento))
+
+  // Todo evento aponta para um bloco da folha, e o mapa animado deixa passar por onde o motor passou.
+  const tentativa = normalizarTentativa({ faseId, estadoInicial: { ...fase, personagem: fase.inicio } })
+  let { casas } = tentativa
+  let antes = tentativa.inicio
+  for (const bruto of resultado.eventos) {
+    const evento = bruto as Evento
+    assert.ok(localizarCaminho(principal, rotinas, evento.caminho ?? []), JSON.stringify(evento.caminho))
+    casas = casasDepoisDoEvento({ ...tentativa, casas }, antes, evento, talento)
+    antes = evento.personagem
+    const { x, y } = evento.personagem.posicao
+    assert.ok(!['parede', 'inimigo', 'porta'].includes(casas[y * tentativa.largura + x].tipo), faseId)
+  }
+  return resultado
+}
+
+const SEMENTES = Array.from({ length: 20 }, (_, i) => i + 1)
+const desvio = () => [mover('baixo'), mover('direita'), mover('direita'), mover('direita')]
+
+function vence(nome: string, faseId: string, principal: NoPrograma[], opcoes: Parameters<typeof jogar>[2] = {}) {
+  it(nome, () => {
+    for (const semente of SEMENTES) {
+      assert.equal(jogar(faseId, principal, { ...opcoes, semente }).veredito, 'vitoria', `semente ${semente}`)
+    }
+  })
+}
+
+describe('Soluções do README no motor do servidor', () => {
+  vence('fase 2, a curva (#31)', 'fase-2', [
+    ...Array.from({ length: 4 }, () => mover('direita')),
+    mover('baixo'),
+    mover('baixo'),
+  ])
+})
