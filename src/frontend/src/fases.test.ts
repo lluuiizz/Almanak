@@ -152,4 +152,12 @@ describe('Soluções do README no motor do servidor', () => {
     faz('atacar'),
     faz('avancar'),
   ])
+  vence('fase 10, o alforje (#39)', 'fase-10', [
+    ateODestino(
+      se(
+        [[{ tipo: 'alforje_contem', item: 'chave' }, [acao({ tipo: 'usar', item: 'chave' }), faz('avancar')]]],
+        [faz('avancar'), faz('pegar')],
+      ),
+    ),
+  ])
 })

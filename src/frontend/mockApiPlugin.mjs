@@ -81,6 +81,14 @@ const TEXTOS = [
       'A porta só abre com ataque 3 ou mais. A espada do baú dá +2 de ataque. Cuidado: espinhos tiram 2 de vida.',
     dica: 'Compare: ataque >= resistência da porta? Se ainda não dá, busque a espada antes de golpear.',
   },
+  {
+    nome: 'O alforje',
+    conceito: 'Array',
+    descricao: 'A chave ocupa uma posição sorteada na bolsa.',
+    enunciado:
+      'Seu alforje (bolsa) tem quatro espaços. Um dos baús tem a chave da porta, cada vez em um lugar.',
+    dica: 'Repita até o destino: se algum item do alforje é chave, use a chave e avance; senão, avance e pegue.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']
