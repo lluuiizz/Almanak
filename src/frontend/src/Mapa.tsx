@@ -1,18 +1,4 @@
-import {
-  Armadilha,
-  Bandeira,
-  Espinhos,
-  Heroi,
-  Inimigo,
-  Item,
-  MarcoX,
-  Nuvem,
-  Porta,
-  Portao,
-  SetaOlhar,
-} from './Sprites'
 import type { Bloco, Casa, Direcao, Fase, Personagem, Posicao, Tentativa } from './tipos'
-import { nomeDoItem } from './narracao'
 
 export interface RepresentacaoCasa {
   chaveVisual:
@@ -100,6 +86,16 @@ export function casaVisivelNaNeblina(
   return false
 }
 
+export function iconeOlhar(olhar: Direcao): string {
+  const mapa: Record<Direcao, string> = {
+    norte: '▲',
+    leste: '▶',
+    sul: '▼',
+    oeste: '◀',
+  }
+  return mapa[olhar]
+}
+
 /**
  * Devolve uma representação visual distinta para cada elemento do mapa citado na issue:
  * - casa do jogador
@@ -183,7 +179,7 @@ export function obterRepresentacaoCasa(
         chaveVisual: 'bau',
         classeCss: 'cell-chest cell-type-bau',
         icone: '❖',
-        rotulo: casa.conteudo ? `Baú (${nomeDoItem(casa.conteudo)})` : 'Baú',
+        rotulo: casa.conteudo ? `Baú (${casa.conteudo})` : 'Baú',
         legenda: 'Baú / Item',
         detalhe: casa.conteudo,
       }
@@ -236,55 +232,6 @@ interface TabuleiroMapaProps {
   casasReveladas?: ReadonlySet<string>
 }
 
-const GIRO_DO_OLHAR: Record<Direcao, number> = { leste: 0, sul: 90, oeste: 180, norte: 270 }
-
-function tamanhoDaCasa(largura: number): number {
-  if (largura > 8) return 64
-  if (largura > 6) return 80
-  if (largura > 3) return 96
-  return 120
-}
-
-function fundoDaCasa(casa: Casa, x: number, y: number): string {
-  if (casa.tipo === 'parede') return 'chao-parede'
-  if (casa.tipo === 'destino') return 'chao-destino'
-  if (casa.tipo === 'espinhos') return 'chao-espinhos'
-  return (x + y) % 2 === 0 ? 'chao-grama' : 'chao-grama-escura'
-}
-
-function seloDaCasa(casa: Casa): string | null {
-  if ((casa.tipo === 'inimigo' || casa.tipo === 'porta') && casa.resistencia && !casa.aberto) {
-    return `força ${casa.resistencia}`
-  }
-  if ((casa.tipo === 'espinhos' || casa.tipo === 'armadilha') && casa.dano) {
-    return `-${casa.dano} vida`
-  }
-  return null
-}
-
-function DesenhoDaCasa({ casa, rotulo }: { casa: Casa; rotulo: string }) {
-  if (casa.marco) return <MarcoX className="sprite sprite-chao" rotulo={rotulo} />
-  switch (casa.tipo) {
-    case 'destino':
-      return <Bandeira className="sprite boia" rotulo={rotulo} />
-    case 'inimigo':
-      return <Inimigo className="sprite boia" rotulo={rotulo} />
-    case 'porta':
-      return <Porta className="sprite" rotulo={rotulo} aberta={casa.aberto === true} />
-    case 'portao':
-      return <Portao className="sprite" rotulo={rotulo} aberto={casa.aberto === true} />
-    case 'item':
-    case 'bau':
-      return <Item className="sprite sprite-item boia" rotulo={rotulo} conteudo={casa.conteudo} />
-    case 'espinhos':
-      return <Espinhos className="sprite" rotulo={rotulo} />
-    case 'armadilha':
-      return <Armadilha className="sprite" rotulo={rotulo} />
-    default:
-      return null
-  }
-}
-
 export function TabuleiroMapa({
   tentativa,
   personagem,
@@ -293,81 +240,191 @@ export function TabuleiroMapa({
   neblinaAtiva,
   casasReveladas,
 }: TabuleiroMapaProps) {
-  const tamanho = tamanhoDaCasa(tentativa.largura)
   return (
     <div
-      className="tabuleiro-moldura"
+      className="map-board"
       role="region"
-      aria-label={`Mapa da fase ${tentativa.faseId}`}
+      aria-label={`Tabuleiro da fase ${tentativa.faseId}`}
       data-fase-id={tentativa.faseId}
       data-semente={tentativa.semente}
       data-neblina={neblinaAtiva ? 'ativa' : 'inativa'}
     >
       <div
-        className="tabuleiro"
+        className="map-grid"
         data-largura={tentativa.largura}
         data-altura={tentativa.altura}
         style={{
-          gridTemplateColumns: `repeat(${tentativa.largura}, ${tamanho}px)`,
-          gridTemplateRows: `repeat(${tentativa.altura}, ${tamanho}px)`,
+          gridTemplateColumns: `repeat(${tentativa.largura}, minmax(108px, 150px))`,
+          gridTemplateRows: `repeat(${tentativa.altura}, minmax(108px, auto))`,
         }}
       >
         {tentativa.casas.map((casa, idx) => {
           const x = idx % tentativa.largura
           const y = Math.floor(idx / tentativa.largura)
-          const visivel = casaVisivelNaNeblina(personagem.posicao, { x, y }, neblinaAtiva, casasReveladas)
+          const posCasa = { x, y }
+          const temJogador = personagem.posicao.x === x && personagem.posicao.y === y
+          const ehInicio = tentativa.inicio.posicao.x === x && tentativa.inicio.posicao.y === y
+          const visivel = casaVisivelNaNeblina(
+            personagem.posicao,
+            posCasa,
+            neblinaAtiva,
+            casasReveladas,
+          )
 
           if (!visivel) {
-            const escondeDestino = casa.tipo === 'destino'
             return (
               <div
                 key={`${x}-${y}`}
-                className={`casa casa-neblina ${escondeDestino ? 'casa-farol' : ''}`}
+                className="map-cell cell-fog"
                 data-coord={`${x},${y}`}
-                data-tipo-visual={escondeDestino ? 'farol' : 'neblina'}
-                aria-label={escondeDestino ? 'Chegada escondida na neblina' : 'Neblina'}
+                data-tipo-visual="neblina"
+                aria-label={`Casa (${x}, ${y}) encoberta pela neblina`}
               >
-                {escondeDestino ? (
-                  <Bandeira className="sprite sprite-farol" />
-                ) : (
-                  <Nuvem className="sprite sprite-nuvem" />
-                )}
+                <span className="cell-coord">
+                  ({x}, {y})
+                </span>
+                <div className="cell-center">
+                  <div className="fog-cloud" title="Encoberto pela neblina">
+                    <span className="fog-icon" aria-hidden="true">
+                      ☁
+                    </span>
+                    <span className="fog-label">Neblina</span>
+                  </div>
+                </div>
+                <span className="cell-caption">Encoberto</span>
               </div>
             )
           }
 
-          const rep = obterRepresentacaoCasa(casa, { temJogador: false, ehInicio: false })
-          const selo = seloDaCasa(casa)
+          const rep = obterRepresentacaoCasa(casa, { temJogador, ehInicio })
+
           return (
             <div
               key={`${x}-${y}`}
-              className={`casa ${fundoDaCasa(casa, x, y)} ${rep.classeCss}`}
+              className={`map-cell ${rep.classeCss}`}
               data-coord={`${x},${y}`}
               data-tipo-visual={rep.chaveVisual}
-              aria-label={rep.legenda}
             >
-              <DesenhoDaCasa casa={casa} rotulo={rep.rotulo || rep.legenda} />
-              {selo && <span className="casa-selo">{selo}</span>}
+              <span className="cell-coord">
+                casa {idx + 1} ({x},{y})
+              </span>
+
+              <div className="cell-center">
+                {temJogador ? (
+                  <div
+                    className={`player-token ${
+                      mostrarOlhar ? `facing-${personagem.olhar} with-gaze` : 'without-gaze'
+                    } ${executando ? 'walking' : ''}`}
+                    data-olhar={mostrarOlhar ? personagem.olhar : 'oculto'}
+                  >
+                    <div className="player-avatar">
+                      {mostrarOlhar ? (
+                        <span
+                          className="player-eyes"
+                          title={`Olhar: ${personagem.olhar}`}
+                          aria-label={`Olhar para ${personagem.olhar}`}
+                        />
+                      ) : (
+                        <span className="player-core" aria-hidden="true">
+                          P
+                        </span>
+                      )}
+                    </div>
+                    <span className="player-tag">
+                      Player {mostrarOlhar ? iconeOlhar(personagem.olhar) : ''}
+                    </span>
+                  </div>
+                ) : (
+                  <div className={`tile-token token-${rep.chaveVisual}`}>
+                    {rep.chaveVisual === 'marco' && (
+                      <span className="checkpoint-mark" title="Marco intermediário (X)">
+                        X
+                      </span>
+                    )}
+
+                    {rep.chaveVisual === 'destino' && (
+                      <div className="goal-flag">
+                        <span className="goal-icon" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="goal-text">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'parede' && (
+                      <div className="tile-badge tile-wall" title="Parede intransponível">
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'portao' && (
+                      <div className="tile-badge tile-gate" title={rep.rotulo}>
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'inimigo' && (
+                      <div className="tile-badge tile-enemy" title="Inimigo no caminho">
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'bau' && (
+                      <div className="tile-badge tile-chest" title="Baú com item ou bônus">
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'porta' && (
+                      <div className="tile-badge tile-door" title="Porta lacrada">
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'espinhos' && (
+                      <div className="tile-badge tile-spikes" title="Espinhos causam dano">
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'armadilha' && (
+                      <div className="tile-badge tile-trap" title="Armadilha no piso">
+                        <span className="tile-symbol" aria-hidden="true">
+                          {rep.icone}
+                        </span>
+                        <span className="tile-label">{rep.rotulo}</span>
+                      </div>
+                    )}
+
+                    {rep.chaveVisual === 'vazio' && ehInicio && (
+                      <span className="start-ghost">Início</span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <span className="cell-caption">{rep.legenda}</span>
             </div>
           )
         })}
-
-        <div
-          className={`heroi ${executando ? 'andando' : ''}`}
-          style={{
-            width: tamanho,
-            height: tamanho,
-            transform: `translate(${personagem.posicao.x * tamanho}px, ${personagem.posicao.y * tamanho}px)`,
-          }}
-          data-olhar={mostrarOlhar ? personagem.olhar : 'oculto'}
-        >
-          {mostrarOlhar && (
-            <div className="heroi-olhar" style={{ transform: `rotate(${GIRO_DO_OLHAR[personagem.olhar]}deg)` }}>
-              <SetaOlhar className="heroi-seta" />
-            </div>
-          )}
-          <Heroi className="heroi-corpo" rotulo={mostrarOlhar ? `Você, olhando para ${personagem.olhar}` : 'Você'} />
-        </div>
       </div>
     </div>
   )

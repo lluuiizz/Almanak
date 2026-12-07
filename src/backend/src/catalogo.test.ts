@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { FASES_COM_SORTEIO, IDS_DO_CATALOGO, faseDoCatalogo, montarCatalogo } from "./catalogo.js";
+import { IDS_DO_CATALOGO, faseDoCatalogo, montarCatalogo } from "./catalogo.js";
 import type { BlocoLiberado, Fase } from "./tipos.js";
 
 const SEMENTES = Array.from({ length: 50 }, (_, indice) => indice + 1);
@@ -59,7 +59,6 @@ describe("catálogo das doze fases", () => {
 
     const sorteadas = IDS_DO_CATALOGO.filter((id) => (variacoes.get(id)?.size ?? 0) > 1);
     assert.deepEqual(sorteadas, ["fase-4", "fase-5", "fase-6", "fase-10", "fase-12"]);
-    assert.deepEqual([...FASES_COM_SORTEIO], sorteadas);
   });
 
   it("nunca tira um bloco já liberado e só introduz cada bloco na fase prevista", () => {

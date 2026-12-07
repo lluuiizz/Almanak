@@ -5,38 +5,25 @@ import {
   abrirTentativaNaApi,
   buscarFaseNaApi,
   buscarProgressoDoJogador,
-  casasVisiveisComTalento,
-  TALENTO_QUE_REVELA_ARMADILHAS,
-  escolherTalentoNaApi,
-  nomeDoTalento,
-  talentoPodeSerEscolhido,
-  TALENTOS,
   executarTentativaNaApi,
   fasePodeSerJogada,
   itensDaPaletaDeBlocosLiberados,
   listarFasesDaApi,
 } from './apiFases'
 import { iconeBloco, mensagemVeredito, rotuloBloco } from './dadosFase1'
-import { fraseDoPasso, nomeDoItem } from './narracao'
-import { Coracao, Coruja, Espada, Estrela, Item, Livro, Medalha } from './Sprites'
 import { TabuleiroMapa, faseMostraOlhar, tentativaTemNeblina } from './Mapa'
 import {
   LISTA_RAIZ,
   adicionarSenaoSe,
   alternarSenao,
   chaveCondicao,
-  condicaoDaPergunta,
   contarBlocos,
   criarNo,
   definirCondicao,
-  definirNomeDaRotina,
   definirVezes,
-  encaixarCondicao,
   deslocarNo,
-  encontrarNo,
   inserirNo,
   moverNo,
-  nomesDasRotinas,
   paraArvore,
   perguntasVazias,
   podeEncaixar,
@@ -58,65 +45,19 @@ import {
   type Arrastando,
   type Destino,
 } from './Programador'
-import type { Casa, Fase, FaseResumo, Personagem, Resultado, Tentativa } from './tipos'
+import type { Fase, FaseResumo, Personagem, Resultado, Tentativa } from './tipos'
 
 type AbaAtiva = 'jogo' | 'trilha'
 
 const PASSO_ANIMACAO_MS = 520
-const MAXIMO_DE_CORACOES = 6
-const LIMITE_DE_SORTEIOS = 8
-const MAIOR_SEMENTE = 2147483647
 const ALVO_RAIZ: Alvo = { encaixe: 'corpo', listaId: LISTA_RAIZ }
 
-function esperar(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function sementeAleatoria() {
-  return 1 + Math.floor(Math.random() * MAIOR_SEMENTE)
-}
-
-function copiarPersonagem(personagem: Personagem): Personagem {
-  return { ...personagem, posicao: { ...personagem.posicao }, alforje: [...personagem.alforje] }
-}
-
-function iconeDaPaleta(item: ItemPaleta): string {
-  if (item.categoria === 'acao') return iconeBloco(item.bloco)
-  if (item.categoria === 'caixa') return item.caixa === 'se' ? '⑂' : '⟳'
-  return '?'
-}
-
-function rotuloDaPaleta(item: ItemPaleta): string {
-  if (item.categoria === 'acao') return rotuloBloco(item.bloco)
-  if (item.categoria === 'caixa') return rotuloCaixa(item.caixa)
-  return rotuloCondicao(item.condicao)
-}
-
-function chaveDaPaleta(item: ItemPaleta): string {
-  if (item.categoria === 'acao') return JSON.stringify(item.bloco)
-  if (item.categoria === 'caixa') return item.caixa
-  return chaveCondicao(item.condicao)
-}
-
-const TITULO_DA_CATEGORIA = { acao: 'Ações', caixa: 'Caixas', condicao: 'Perguntas' } as const
-
-function itensDaPaleta(fase: Fase, talento: string | null, rotinas: string[]): ItemPaleta[] {
-  const itens = itensDaPaletaDeBlocosLiberados(
+function itensDaPaleta(fase: Fase): ItemPaleta[] {
+  return itensDaPaletaDeBlocosLiberados(
     fase.blocosLiberados,
     fase.caixasLiberadas ?? [],
     fase.condicoesLiberadas ?? [],
-  ).filter(
-    (item) =>
-      item.categoria !== 'condicao' ||
-      item.condicao.tipo !== 'sensor' ||
-      item.condicao.sensor !== 'armadilha_frente' ||
-      talento === TALENTO_QUE_REVELA_ARMADILHAS,
   )
-  if (!(fase.caixasLiberadas ?? []).includes('rotina')) return itens
-  return [
-    ...itens,
-    ...rotinas.map((nome): ItemPaleta => ({ categoria: 'acao', bloco: { tipo: 'chamar', nome } })),
-  ]
 }
 
 function App() {
@@ -125,6 +66,7 @@ function App() {
   const [carregando, setCarregando] = useState(true)
   const [erroApi, setErroApi] = useState<string | null>(null)
   const [faseAtual, setFaseAtual] = useState<Fase | null>(null)
+  const [sementeAtual, setSementeAtual] = useState<number>(1)
   const [tentativaAberta, setTentativaAberta] = useState<Tentativa | null>(null)
   const [arvore, setArvore] = useState<NoPrograma[]>([])
   const [alvo, setAlvo] = useState<Alvo>(ALVO_RAIZ)
@@ -136,21 +78,17 @@ function App() {
   const [ultimoResultado, setUltimoResultado] = useState<Resultado | null>(null)
   const [fasesConcluidas, setFasesConcluidas] = useState<string[]>([])
   const [talento, setTalento] = useState<string | null>(null)
-  const [casasAnimadas, setCasasAnimadas] = useState<Casa[] | null>(null)
-  const [passoAPasso, setPassoAPasso] = useState<{ resultado: Resultado; indice: number } | null>(null)
-  const [animando, setAnimando] = useState(false)
-  const [fala, setFala] = useState('')
 
   const faseConcluida = faseAtual ? fasesConcluidas.includes(faseAtual.id) : false
   const mostrarOlhar = faseAtual ? faseMostraOlhar(faseAtual) : false
   const neblinaAtiva = tentativaAberta
     ? tentativaTemNeblina(tentativaAberta.faseId, tentativaAberta.temNeblina)
     : false
-  const temSorteioNaFase = Boolean(faseAtual?.temSorteio)
+  const temSorteioNaFase = faseAtual?.id === 'fase-4' || faseAtual?.id === 'fase-5'
   const totalBlocos = contarBlocos(arvore)
   const vazias = perguntasVazias(arvore)
-  const podeExecutar = Boolean(tentativaAberta) && !animando && totalBlocos > 0 && vazias === 0
-  const paleta = faseAtual ? itensDaPaleta(faseAtual, talento, nomesDasRotinas(arvore)) : []
+  const podeExecutar = Boolean(tentativaAberta) && !executando && totalBlocos > 0 && vazias === 0
+  const paleta = faseAtual ? itensDaPaleta(faseAtual) : []
 
   const abrirFaseDaApi = useCallback(async (faseId: string, limparBlocos: boolean = true) => {
     setCarregando(true)
@@ -159,6 +97,7 @@ function App() {
       const faseCarregada = await buscarFaseNaApi(faseId)
       const novaTentativa = await abrirTentativaNaApi(faseCarregada, undefined, [])
       setFaseAtual(faseCarregada)
+      setSementeAtual(novaTentativa.semente)
       setTentativaAberta(novaTentativa)
       if (limparBlocos) {
         setArvore([])
@@ -167,10 +106,6 @@ function App() {
       setUltimoResultado(null)
       setRefAtiva(null)
       setAvisoEncaixe(null)
-      setCasasAnimadas(null)
-      setPassoAPasso(null)
-      setExecutando(false)
-      setFala('')
       setPersonagem({
         ...novaTentativa.inicio,
         posicao: { ...novaTentativa.inicio.posicao },
@@ -187,16 +122,6 @@ function App() {
       setCarregando(false)
     }
   }, [])
-
-  const escolherTalento = async (escolhido: string) => {
-    try {
-      const progresso = await escolherTalentoNaApi(escolhido, JOGADOR_LOCAL_ID)
-      setTalento(progresso.talento)
-      setFasesConcluidas(progresso.fasesConcluidas)
-    } catch (erro) {
-      setErroApi(erro instanceof Error ? erro.message : 'Não foi possível escolher o talento.')
-    }
-  }
 
   const carregarCatalogoInicial = useCallback(async () => {
     setCarregando(true)
@@ -216,9 +141,8 @@ function App() {
         setErroApi('Nenhuma fase cadastrada foi devolvida pela API.')
         return
       }
-      const jogaveis = lista.filter((f) => fasePodeSerJogada(f, lista, progresso.fasesConcluidas))
       const primeira =
-        jogaveis.find((f) => !progresso.fasesConcluidas.includes(f.id)) ?? jogaveis[0] ?? lista[0]
+        lista.find((f) => fasePodeSerJogada(f, lista, progresso.fasesConcluidas)) ?? lista[0]
       await abrirFaseDaApi(primeira.id, true)
     } catch (erro) {
       setFases([])
@@ -236,32 +160,40 @@ function App() {
     void carregarCatalogoInicial()
   }, [carregarCatalogoInicial])
 
-  async function sortearOutroMapa() {
-    if (animando || !faseAtual || !tentativaAberta) return
+  async function abrirNovaTentativa(
+    faseAlvo: Fase | null = faseAtual,
+    novaSemente: number = sementeAtual,
+    limparBlocos: boolean = false,
+  ) {
+    if (executando || !faseAlvo) return
     setErroApi(null)
-    const mapaAtual = JSON.stringify([tentativaAberta.largura, tentativaAberta.casas])
     try {
-      let novaTentativa = await abrirTentativaNaApi(faseAtual, sementeAleatoria(), paraArvore(arvore))
-      for (let tentativas = 1; tentativas < LIMITE_DE_SORTEIOS; tentativas++) {
-        if (JSON.stringify([novaTentativa.largura, novaTentativa.casas]) !== mapaAtual) break
-        novaTentativa = await abrirTentativaNaApi(faseAtual, sementeAleatoria(), paraArvore(arvore))
-      }
+      const blocosAtuais = limparBlocos ? [] : paraArvore(arvore)
+      const novaTentativa = await abrirTentativaNaApi(faseAlvo, novaSemente, blocosAtuais)
+      setFaseAtual(faseAlvo)
+      setSementeAtual(novaTentativa.semente)
       setTentativaAberta(novaTentativa)
+      if (limparBlocos) {
+        setArvore([])
+        setAlvo(ALVO_RAIZ)
+      }
       setUltimoResultado(null)
       setRefAtiva(null)
       setAvisoEncaixe(null)
-      setCasasAnimadas(null)
-      setPassoAPasso(null)
-      setExecutando(false)
-      setFala('')
-      setPersonagem(copiarPersonagem(novaTentativa.inicio))
+      setPersonagem({
+        ...novaTentativa.inicio,
+        posicao: { ...novaTentativa.inicio.posicao },
+        alforje: [...novaTentativa.inicio.alforje],
+      })
     } catch (erro) {
-      setErroApi(erro instanceof Error ? erro.message : 'Não foi possível sortear outro mapa.')
+      setErroApi(
+        erro instanceof Error ? erro.message : 'Não foi possível abrir nova tentativa na API.',
+      )
     }
   }
 
   function selecionarFase(faseId: string) {
-    if (animando) return
+    if (executando) return
     const resumo = fases.find((f) => f.id === faseId)
     if (!resumo || !fasePodeSerJogada(resumo, fases, fasesConcluidas)) {
       setAbaAtiva('trilha')
@@ -288,17 +220,7 @@ function App() {
       return
     }
     if (item.categoria === 'condicao' && destino.encaixe === 'pergunta') {
-      alterarArvore((atual) =>
-        definirCondicao(
-          atual,
-          destino.perguntaId,
-          encaixarCondicao(condicaoDaPergunta(atual, destino.perguntaId), item.condicao),
-        ),
-      )
-      return
-    }
-    if (item.categoria === 'caixa' && item.caixa === 'rotina' && destino.encaixe === 'corpo' && destino.listaId !== LISTA_RAIZ) {
-      setAvisoEncaixe('Uma rotina só pode ser definida na folha principal, fora de outras caixas.')
+      alterarArvore((atual) => definirCondicao(atual, destino.perguntaId, item.condicao))
       return
     }
     if (destino.encaixe === 'corpo') {
@@ -362,7 +284,6 @@ function App() {
       setAlvo(ALVO_RAIZ)
     },
     definirVezes: (id, vezes) => alterarArvore((atual) => definirVezes(atual, id, vezes)),
-    definirNome: (id, nome) => alterarArvore((atual) => definirNomeDaRotina(atual, id, nome)),
     arrastarNo: (evento, id) => {
       if (executando) return
       evento.dataTransfer.effectAllowed = 'move'
@@ -389,7 +310,6 @@ function App() {
   }
 
   function resetarPosicaoPersonagem() {
-    setCasasAnimadas(null)
     if (!tentativaAberta) return
     setPersonagem({
       ...tentativaAberta.inicio,
@@ -398,116 +318,63 @@ function App() {
     })
   }
 
-  function aplicarEvento(resultado: Resultado, indice: number) {
-    if (!tentativaAberta) return
-    const evento = resultado.eventos[indice]
-    const anterior = indice === 0 ? tentativaAberta.inicio : resultado.eventos[indice - 1].personagem
-    const no = evento.bloco.ref ? encontrarNo(arvore, evento.bloco.ref) : null
-    setRefAtiva(evento.bloco.ref ?? null)
-    if (evento.casas) setCasasAnimadas(evento.casas.map((casa) => ({ ...casa })))
-    setPersonagem(copiarPersonagem(evento.personagem))
-    const casasAntes =
-      indice === 0 ? tentativaAberta.casas : (resultado.eventos[indice - 1].casas ?? tentativaAberta.casas)
-    setFala(fraseDoPasso(no, anterior, evento.personagem, casasAntes, evento.casas ?? casasAntes))
-  }
+  async function executarPlay() {
+    if (!podeExecutar || !tentativaAberta || !faseAtual) return
 
-  async function concluirExecucao(resultado: Resultado) {
-    setPersonagem(copiarPersonagem(resultado.personagem))
-    setRefAtiva(null)
-    setFala('')
-    setPassoAPasso(null)
-    setExecutando(false)
-    setUltimoResultado(resultado)
-    if (resultado.veredito !== 'vitoria' || !faseAtual) return
-    try {
-      const progressoAtualizado = await buscarProgressoDoJogador(JOGADOR_LOCAL_ID)
-      setFasesConcluidas(progressoAtualizado.fasesConcluidas)
-      setTalento(progressoAtualizado.talento)
-    } catch {
-      setFasesConcluidas((atual) => (atual.includes(faseAtual.id) ? atual : [...atual, faseAtual.id]))
-    }
-  }
-
-  async function pedirExecucao(): Promise<Resultado | null> {
-    if (!tentativaAberta) return null
     setExecutando(true)
     setErroApi(null)
     setUltimoResultado(null)
     setRefAtiva(null)
     resetarPosicaoPersonagem()
+
     try {
-      return await executarTentativaNaApi(tentativaAberta, paraArvore(arvore))
+      // A árvore enviada preserva o aninhamento de se / enquanto / repetir.
+      const resultado = await executarTentativaNaApi(tentativaAberta, paraArvore(arvore))
+
+      // Pausa inicial para o jogador ver o personagem na casa P antes do passo 1
+      await new Promise((resolve) => setTimeout(resolve, 260))
+
+      for (const ev of resultado.eventos) {
+        setRefAtiva(ev.bloco.ref ?? null)
+        setPersonagem({
+          ...ev.personagem,
+          posicao: { ...ev.personagem.posicao },
+          alforje: [...ev.personagem.alforje],
+        })
+        await new Promise((resolve) => setTimeout(resolve, PASSO_ANIMACAO_MS))
+      }
+
+      // Na falha, o motor devolve o personagem ao início e preserva o programa
+      setPersonagem({
+        ...resultado.personagem,
+        posicao: { ...resultado.personagem.posicao },
+        alforje: [...resultado.personagem.alforje],
+      })
+      setRefAtiva(null)
+      setUltimoResultado(resultado)
+
+      if (resultado.veredito === 'vitoria') {
+        try {
+          const progressoAtualizado = await buscarProgressoDoJogador(JOGADOR_LOCAL_ID)
+          setFasesConcluidas(progressoAtualizado.fasesConcluidas)
+          setTalento(progressoAtualizado.talento)
+        } catch {
+          setFasesConcluidas((atual) =>
+            atual.includes(faseAtual.id) ? atual : [...atual, faseAtual.id],
+          )
+        }
+      }
     } catch (erro) {
-      setExecutando(false)
+      setRefAtiva(null)
+      resetarPosicaoPersonagem()
       setErroApi(
-        erro instanceof Error ? erro.message : 'Não foi possível executar o programa: a API não respondeu.',
+        erro instanceof Error
+          ? erro.message
+          : 'Não foi possível executar o programa: a API não respondeu.',
       )
-      return null
-    }
-  }
-
-  async function executarPlay() {
-    if (!podeExecutar) return
-    setAnimando(true)
-    try {
-      let resultado = passoAPasso?.resultado ?? null
-      let inicio = passoAPasso ? passoAPasso.indice + 1 : 0
-      if (!resultado) {
-        resultado = await pedirExecucao()
-        if (!resultado) return
-        inicio = 0
-        await esperar(260)
-      }
-      for (let i = inicio; i < resultado.eventos.length; i++) {
-        aplicarEvento(resultado, i)
-        await esperar(PASSO_ANIMACAO_MS)
-      }
-      await concluirExecucao(resultado)
     } finally {
-      setAnimando(false)
+      setExecutando(false)
     }
-  }
-
-  async function mostrarPasso(resultado: Resultado, indice: number) {
-    aplicarEvento(resultado, indice)
-    if (indice < resultado.eventos.length - 1) {
-      setPassoAPasso({ resultado, indice })
-      return
-    }
-    setAnimando(true)
-    try {
-      await esperar(PASSO_ANIMACAO_MS)
-      await concluirExecucao(resultado)
-    } finally {
-      setAnimando(false)
-    }
-  }
-
-  async function executarUmPasso() {
-    if (!podeExecutar) return
-    if (passoAPasso) {
-      await mostrarPasso(passoAPasso.resultado, passoAPasso.indice + 1)
-      return
-    }
-    setAnimando(true)
-    const resultado = await pedirExecucao()
-    setAnimando(false)
-    if (!resultado) return
-    if (resultado.eventos.length === 0) {
-      await concluirExecucao(resultado)
-      return
-    }
-    await mostrarPasso(resultado, 0)
-  }
-
-  function recomecar() {
-    if (animando) return
-    setPassoAPasso(null)
-    setExecutando(false)
-    setUltimoResultado(null)
-    setRefAtiva(null)
-    setFala('')
-    resetarPosicaoPersonagem()
   }
 
   const parouNoMarcoX =
@@ -524,113 +391,89 @@ function App() {
     ? mensagemVeredito(ultimoResultado.veredito, parouNoMarcoX)
     : null
 
-  const vidaAtual = personagem?.vida ?? 0
-  const espacosDoAlforje = Math.max(personagem?.capacidadeDoAlforje ?? 0, personagem?.alforje.length ?? 0)
-  const alforjeVisivel = espacosDoAlforje > 0
-  const legendaDoPlay = animando
-    ? 'Rodando o programa...'
-    : passoAPasso
-      ? 'Aperte "Um passo" para seguir ou Play para ir até o fim.'
-      : totalBlocos === 0
-        ? 'Coloque pelo menos um bloco no programa para jogar.'
-        : vazias > 0
-          ? `Falta encaixar uma pergunta em ${vazias} caixa(s).`
-          : 'Aperte Play para ver o programa rodar.'
-
   return (
-    <div className="app">
-      <header className="topo">
-        <div className="marca">
-          <Livro className="marca-livro" />
-          <div>
-            <span className="marca-nome">Almanak</span>
-            <span className="marca-sub">Aventura de programação</span>
+    <div className="coddy-shell">
+      {/* Barra superior estilo Coddy.tech */}
+      <header className="coddy-topbar">
+        <div className="topbar-left">
+          <div className="brand-badge" aria-hidden="true">
+            <span>{'</>'}</span>
+          </div>
+          <div className="brand-copy">
+            <span className="brand-title">ALMANAK</span>
+            <span className="brand-subtitle">Lógica de Programação em Blocos</span>
+          </div>
+
+          <nav className="topbar-nav" aria-label="Navegação principal">
+            <button
+              type="button"
+              className={`nav-pill ${abaAtiva === 'jogo' ? 'active' : ''}`}
+              onClick={() => setAbaAtiva('jogo')}
+            >
+              {faseAtual ? `Fase ${faseAtual.ordem}: ${faseAtual.nome}` : 'Jogo'}
+            </button>
+            <button
+              type="button"
+              className={`nav-pill ${abaAtiva === 'trilha' ? 'active' : ''}`}
+              onClick={() => setAbaAtiva('trilha')}
+            >
+              Trilha das Fases
+            </button>
+          </nav>
+        </div>
+
+        <div className="topbar-center">
+          <div className="level-stepper" aria-label="Progresso de fases">
+            {fases.map((fase) => {
+              const concluida = fasesConcluidas.includes(fase.id)
+              const jogavel = fasePodeSerJogada(fase, fases, fasesConcluidas)
+              const atual = fase.id === faseAtual?.id
+              return (
+                <button
+                  key={fase.id}
+                  type="button"
+                  disabled={!jogavel}
+                  className={`step-dot ${atual ? 'current' : ''} ${concluida ? 'done' : ''} ${
+                    !jogavel ? 'locked' : ''
+                  }`}
+                  onClick={() => selecionarFase(fase.id)}
+                  title={`Fase ${fase.ordem}: ${fase.nome} (${fase.conceito})`}
+                >
+                  {concluida ? '✓' : fase.ordem}
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        <nav className="abas" aria-label="Navegação principal">
-          <button
-            type="button"
-            className={`aba ${abaAtiva === 'jogo' ? 'ativa' : ''}`}
-            onClick={() => setAbaAtiva('jogo')}
-          >
-            Jogar
-          </button>
-          <button
-            type="button"
-            className={`aba ${abaAtiva === 'trilha' ? 'ativa' : ''}`}
-            onClick={() => setAbaAtiva('trilha')}
-          >
-            Trilha das fases
-          </button>
-        </nav>
-
-        <ol className="trilha" aria-label="Fases">
-          {fases.map((fase) => {
-            const concluida = fasesConcluidas.includes(fase.id)
-            const jogavel = fasePodeSerJogada(fase, fases, fasesConcluidas)
-            const atual = fase.id === faseAtual?.id
-            return (
-              <li key={fase.id}>
-                <button
-                  type="button"
-                  disabled={!jogavel || animando}
-                  className={`pedra ${atual ? 'atual' : ''} ${concluida ? 'feita' : ''} ${!jogavel ? 'trancada' : ''}`}
-                  onClick={() => selecionarFase(fase.id)}
-                  title={`Fase ${fase.ordem}: ${fase.nome} (${fase.conceito})`}
-                  aria-label={`Fase ${fase.ordem}: ${fase.nome}${concluida ? ', concluída' : ''}${!jogavel ? ', trancada' : ''}`}
-                >
-                  {fase.ordem}
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-
-        <div className="status">
-          <div className="status-item status-vida" aria-label={`Vida ${vidaAtual}`} title="Vida">
-            {vidaAtual > MAXIMO_DE_CORACOES ? (
-              <>
-                <Coracao className="status-icone" />
-                <strong>{vidaAtual}</strong>
-              </>
-            ) : (
-              Array.from({ length: vidaAtual }, (_, i) => <Coracao key={i} className="status-icone" />)
-            )}
+        <div className="topbar-right">
+          <div className="hud-stat" title="Atributo variável: Vida do personagem">
+            <span className="stat-icon heart">♥</span>
+            <span className="stat-label">Vida</span>
+            <strong className="stat-value">{personagem?.vida ?? '—'}</strong>
           </div>
-          <div className="status-item status-ataque" title="Ataque">
-            <Espada className="status-icone" />
-            <strong aria-label={`Ataque ${personagem?.ataque ?? 0}`}>{personagem?.ataque ?? '—'}</strong>
+          <div className="hud-stat" title="Atributo variável: Poder de ataque">
+            <span className="stat-icon sword">⚔</span>
+            <span className="stat-label">Ataque</span>
+            <strong className="stat-value">{personagem?.ataque ?? '—'}</strong>
           </div>
-          {alforjeVisivel && personagem && (
-            <div
-              className="status-item status-alforje"
-              title="Alforje"
-              aria-label={`Alforje: ${personagem.alforje.length ? personagem.alforje.map(nomeDoItem).join(', ') : 'vazio'}`}
-            >
-              {Array.from({ length: espacosDoAlforje }, (_, i) => (
-                <span key={i} className={`alforje-espaco ${personagem.alforje[i] ? 'cheio' : ''}`}>
-                  {personagem.alforje[i] && <Item conteudo={personagem.alforje[i]} className="status-icone" />}
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="status-item status-talento" title="Talento">
-            <Medalha className="status-icone" />
-            <strong>{nomeDoTalento(talento)}</strong>
+          <div className="hud-stat" title="Constante permanente (Fase 11)">
+            <span className="stat-icon medal">★</span>
+            <span className="stat-label">Talento</span>
+            <strong className="stat-value">{talento ?? '—'}</strong>
           </div>
         </div>
       </header>
 
       {erroApi && (
-        <div className="aviso aviso-erro" role="alert">
+        <div className="api-error-banner" role="alert">
           <div>
-            <strong>Não deu para falar com o servidor</strong>
+            <strong>Falha ao comunicar com a API</strong>
             <p>{erroApi}</p>
           </div>
           <button
             type="button"
-            className="botao botao-branco"
+            className="btn-retry"
             onClick={() => {
               if (faseAtual) {
                 void abrirFaseDaApi(faseAtual.id, false)
@@ -639,74 +482,76 @@ function App() {
               }
             }}
           >
-            Tentar de novo
+            Tentar novamente
           </button>
         </div>
       )}
 
-      {talentoPodeSerEscolhido(fases, fasesConcluidas, talento) && (
-        <div className="aviso aviso-talento" role="region" aria-label="Escolha do talento">
-          <Medalha className="aviso-icone" />
-          <div>
-            <strong>Escolha seu talento!</strong>
-            <p>A porta lacrada caiu. O talento é para sempre: não dá para trocar depois.</p>
-          </div>
-          <div className="talentos">
-            {TALENTOS.map((opcao) => (
-              <button
-                key={opcao.id}
-                type="button"
-                className="talento"
-                onClick={() => void escolherTalento(opcao.id)}
-              >
-                <span>{opcao.nome}</span>
-                <small>{opcao.descricao}</small>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {abaAtiva === 'trilha' ? (
-        <main className="trilha-pagina">
-          <div className="trilha-cabecalho">
+        <main className="roadmap-container">
+          <div className="roadmap-header">
             <div>
-              <h1>Trilha das fases</h1>
-              <p>Cada fase vencida libera a próxima e traz blocos novos para o seu programa.</p>
+              <span className="badge-concept">Mapa da Progressão Conceitual</span>
+              <h1>Jornada de Fundamentos da Programação</h1>
+              <p>
+                A cada fase dominada, novos obstáculos entram no mapa e novos blocos passam a
+                existir: algoritmos sequenciais, sensores, condicionais, laços, funções, variáveis,
+                arrays e constantes.
+              </p>
             </div>
-            <button type="button" className="botao botao-azul" onClick={() => setAbaAtiva('jogo')}>
-              {faseAtual ? `Voltar para a fase ${faseAtual.ordem}` : 'Voltar ao jogo'}
+            <button type="button" className="btn-primary-play" onClick={() => setAbaAtiva('jogo')}>
+              {faseAtual ? `Voltar para a Fase ${faseAtual.ordem} ▶` : 'Voltar ao jogo ▶'}
             </button>
           </div>
 
           {carregando && fases.length === 0 ? (
-            <div className="cartao-estado">Carregando as fases...</div>
+            <div className="api-state-card">Carregando catálogo de fases da API...</div>
           ) : fases.length === 0 ? (
-            <div className="cartao-estado">Nenhuma fase disponível agora. Confira se o servidor está ligado.</div>
+            <div className="api-state-card">
+              Nenhuma fase disponível no momento. A tela não usa dados locais quando a API falha.
+            </div>
           ) : (
-            <div className="trilha-grade">
+            <div className="roadmap-grid">
               {fases.map((item) => {
                 const concluida = fasesConcluidas.includes(item.id)
                 const jogavel = fasePodeSerJogada(item, fases, fasesConcluidas)
                 return (
                   <article
                     key={item.id}
-                    className={`cartao-fase ${jogavel ? 'aberta' : 'trancada'} ${concluida ? 'feita' : ''}`}
+                    className={`roadmap-card ${jogavel ? 'unlocked' : 'locked'} ${
+                      concluida ? 'completed' : ''
+                    }`}
                   >
-                    <div className="cartao-fase-topo">
-                      <span className="cartao-fase-numero">{item.ordem}</span>
-                      <span className="etiqueta">{item.conceito}</span>
-                      {concluida && <Estrela className="cartao-fase-estrela" rotulo="Concluída" />}
+                    <div className="roadmap-card-top">
+                      <span className="phase-number">FASE {item.ordem}</span>
+                      <span className="concept-chip">{item.conceito}</span>
                     </div>
                     <h2>{item.nome}</h2>
                     <p>{item.descricao}</p>
-                    {jogavel ? (
-                      <button type="button" className="botao botao-verde" onClick={() => selecionarFase(item.id)}>
-                        {concluida ? 'Jogar de novo' : 'Jogar agora'}
-                      </button>
-                    ) : (
-                      <span className="cartao-fase-trancada">Vença a fase {item.ordem - 1} para abrir</span>
-                    )}
+                    <div className="roadmap-card-footer">
+                      {concluida ? (
+                        <>
+                          <span className="status-tag done">✓ Concluída</span>
+                          <button
+                            type="button"
+                            className="btn-card-open"
+                            onClick={() => selecionarFase(item.id)}
+                          >
+                            Reabrir fase →
+                          </button>
+                        </>
+                      ) : jogavel ? (
+                        <button
+                          type="button"
+                          className="btn-card-open"
+                          onClick={() => selecionarFase(item.id)}
+                        >
+                          Jogar agora →
+                        </button>
+                      ) : (
+                        <span className="status-tag locked">🔒 Conclua a fase {item.ordem - 1}</span>
+                      )}
+                    </div>
                   </article>
                 )
               })}
@@ -714,41 +559,54 @@ function App() {
           )}
         </main>
       ) : !faseAtual || !tentativaAberta || !personagem ? (
-        <main className="trilha-pagina">
-          <div className="cartao-estado">
+        <main className="roadmap-container">
+          <div className="api-state-card">
             {carregando ? (
-              'Carregando a fase...'
+              'Carregando fase e tentativa da API...'
             ) : (
               <>
-                <p>Não foi possível abrir a fase. Confira se o servidor está ligado.</p>
-                <button type="button" className="botao botao-azul" onClick={() => void carregarCatalogoInicial()}>
-                  Carregar de novo
+                <p>
+                  Não foi possível abrir a fase na API. A interface não reconstitui a fase com
+                  dados locais.
+                </p>
+                <button
+                  type="button"
+                  className="btn-primary-play"
+                  onClick={() => void carregarCatalogoInicial()}
+                >
+                  Recarregar da API
                 </button>
               </>
             )}
           </div>
         </main>
       ) : (
-        <main className="mesa">
-          <section className="painel painel-programa" aria-label="Meu programa">
-            <header className="painel-topo">
-              <h2>Meu programa</h2>
-              <div className="painel-topo-direita">
-                <span className="contador" title="Blocos no programa e limite de passos da fase">
-                  {totalBlocos} blocos · até {tentativaAberta.limiteDePassos} passos
+        /* Workspace principal de 3 colunas inspirado no Coddy + HUD Fase Inicial do Almanak */
+        <main className="hud-workspace">
+          {/* COLUNA 1: Programador de ações (árvore com caixas aninhadas) */}
+          <section className="panel programmer-panel" aria-label="Programador de ações">
+            <header className="panel-header">
+              <div className="panel-title-group">
+                <span className="panel-dot cyan" />
+                <h2>Programador de ações</h2>
+              </div>
+              <div className="panel-meta">
+                <span className="step-counter" title="Blocos na folha • limite de passos na execução">
+                  {totalBlocos} blocos • {tentativaAberta.limiteDePassos} passos
                 </span>
                 <button
                   type="button"
-                  className="botao-pequeno"
+                  className="btn-clear"
                   onClick={limparProgramador}
                   disabled={executando || totalBlocos === 0}
+                  title="Limpar todos os blocos da folha"
                 >
                   Limpar
                 </button>
               </div>
             </header>
 
-            <div className="programa-folha">
+            <div className="programmer-sheet">
               <Programador
                 nos={arvore}
                 acoes={acoesProgramador}
@@ -756,141 +614,201 @@ function App() {
                 refAtiva={refAtiva}
                 alvo={alvo}
                 arrastando={arrastando}
-                senaoLiberado={Boolean(faseAtual?.senaoLiberado)}
               />
             </div>
 
-            <p className={`painel-rodape ${avisoEncaixe ? 'aviso-encaixe' : ''}`} role={avisoEncaixe ? 'alert' : undefined}>
-              {avisoEncaixe ??
-                (alvo.encaixe === 'pergunta'
-                  ? 'Pergunta escolhida: clique numa pergunta verde da caixa de blocos.'
-                  : 'Clique num espaço do programa para escolher onde os blocos clicados entram.')}
-            </p>
+            <footer className="panel-footer">
+              {avisoEncaixe ? (
+                <span className="footer-note aviso-encaixe" role="alert">
+                  ⚠ {avisoEncaixe}
+                </span>
+              ) : (
+                <span className="footer-note">
+                  {alvo.encaixe === 'pergunta'
+                    ? '❓ Pergunta selecionada: clique num sensor ou comparação da paleta.'
+                    : '⚡ Clique numa área de encaixe para escolher onde os blocos clicados entram.'}
+                </span>
+              )}
+            </footer>
           </section>
 
-          <section className="palco" aria-label="Mapa">
-            <div className="missao">
-              <Coruja className="missao-coruja boia" />
-              <div className="missao-texto">
-                <div className="missao-titulo">
-                  <h1>
-                    Fase {faseAtual.ordem} · {faseAtual.nome}
-                  </h1>
-                  <span className="etiqueta">{faseAtual.conceito}</span>
-                  {faseConcluida && (
-                    <span className="etiqueta etiqueta-feita">
-                      <Estrela className="etiqueta-icone" /> vencida
-                    </span>
-                  )}
+          {/* COLUNA 2 (Centro): Briefing + Mapa + Botão Play */}
+          <section className="panel center-stage" aria-label="Mapa e Execução">
+            {/* Card de Missão / Briefing estilo Coddy */}
+            <div className="mission-card">
+              <div className="mission-header">
+                <div className="mission-badges">
+                  <span className="badge-phase">
+                    FASE {faseAtual.ordem} — {faseAtual.nome.toUpperCase()}
+                  </span>
+                  <span className="badge-concept">Conceito: {faseAtual.conceito}</span>
+                  {neblinaAtiva && <span className="badge-fog">☁ Neblina de Guerra</span>}
                 </div>
-                <p>{faseAtual.enunciado}</p>
-                {faseAtual.dicaTutorial.trim().length > 0 && (
-                  <details className="missao-dica">
-                    <summary>Ver dica</summary>
-                    <p>{faseAtual.dicaTutorial}</p>
-                  </details>
-                )}
+                {faseConcluida && <span className="badge-solved">✓ Fase Dominada</span>}
               </div>
-            </div>
-
-            <div className="mapa-barra">
-              {neblinaAtiva && <span className="etiqueta etiqueta-neblina">Neblina: só dá para ver pertinho</span>}
-              {temSorteioNaFase && (
-                <>
-                  <button
-                    type="button"
-                    className="botao-pequeno"
-                    disabled={animando}
-                    onClick={() => void sortearOutroMapa()}
-                  >
-                    Sortear outro mapa
-                  </button>
-                </>
+              <p className="mission-description">{faseAtual.enunciado}</p>
+              {faseAtual.dicaTutorial.trim().length > 0 && (
+                <div className="mission-tip">
+                  <strong>Dica da Fase:</strong> {faseAtual.dicaTutorial}
+                </div>
               )}
             </div>
 
-            <div className="mapa-area">
+            {/* Palco do Mapa */}
+            <div className="map-viewport">
+              <div className="map-header-bar">
+                <div className="map-header-left">
+                  <span className="map-title">Mapa da Tentativa</span>
+                  <span className="map-seed-badge" title="Semente devolvida pelo servidor para esta tentativa">
+                    Semente #{tentativaAberta.semente}
+                  </span>
+                  {temSorteioNaFase && (
+                    <button
+                      type="button"
+                      className="btn-reroll-seed"
+                      disabled={executando}
+                      onClick={() => void abrirNovaTentativa(faseAtual, sementeAtual + 1, false)}
+                      title="Abrir nova tentativa no servidor com novo sorteio"
+                    >
+                      🎲 Novo sorteio
+                    </button>
+                  )}
+                </div>
+                <span className="map-coords">
+                  Posição: ({personagem.posicao.x}, {personagem.posicao.y})
+                  {mostrarOlhar && (
+                    <>
+                      {' '}
+                      • Olhar: <strong>{personagem.olhar}</strong>
+                    </>
+                  )}
+                </span>
+              </div>
+
               <TabuleiroMapa
-                tentativa={{
-                  ...tentativaAberta,
-                  casas: casasVisiveisComTalento(casasAnimadas ?? tentativaAberta.casas, talento),
-                }}
+                tentativa={tentativaAberta}
                 personagem={personagem}
-                executando={animando}
+                executando={executando}
                 mostrarOlhar={mostrarOlhar}
                 neblinaAtiva={neblinaAtiva}
               />
-              {ultimoResultado?.veredito === 'vitoria' && (
-                <div className="vitoria" role="status">
-                  <div className="vitoria-cartao">
-                    <strong>Chegou!</strong>
-                    <div className="vitoria-estrelas">
-                      <Estrela className="vitoria-estrela" />
-                      <Estrela className="vitoria-estrela" />
-                      <Estrela className="vitoria-estrela" />
-                    </div>
-                  </div>
+
+              {/* Área de Controle Principal: Botão Play circular + Status */}
+              <div className="play-control-bar">
+                <button
+                  type="button"
+                  className={`play-circle-btn ${executando ? 'running' : ''}`}
+                  onClick={executarPlay}
+                  disabled={!podeExecutar}
+                  aria-label="Botão Play: Iniciar a execução da sequência montada"
+                >
+                  <span className="play-triangle" aria-hidden="true">
+                    {executando ? '•••' : '▶'}
+                  </span>
+                </button>
+                <div className="play-caption">
+                  <strong>{executando ? 'Executando sequência...' : 'Botão Play'}</strong>
+                  <span>
+                    {totalBlocos === 0
+                      ? 'Adicione pelo menos 1 bloco ao Programador de ações para habilitar o Play.'
+                      : vazias > 0
+                        ? `Encaixe um sensor em ${vazias} pergunta(s) vazia(s) para habilitar o Play.`
+                        : 'Inicia a execução da árvore montada, um passo por ação.'}
+                  </span>
                 </div>
-              )}
+              </div>
             </div>
 
-            <div className="controles">
-              <button
-                type="button"
-                className="botao botao-play"
-                onClick={() => void executarPlay()}
-                disabled={!podeExecutar}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="botao-play-icone">
-                  <path d="M6 4l14 8-14 8z" fill="currentColor" />
-                </svg>
-                Play
-              </button>
-              <button
-                type="button"
-                className="botao botao-azul"
-                onClick={() => void executarUmPasso()}
-                disabled={!podeExecutar}
-              >
-                Um passo
-              </button>
-              <button type="button" className="botao botao-branco" onClick={recomecar} disabled={animando}>
-                Recomeçar
-              </button>
-            </div>
-            <p className="fala" aria-live="polite">
-              {fala || legendaDoPlay}
-            </p>
+            {erroApi && (
+              <div className="verdict-banner tone-erro" role="alert">
+                <div className="verdict-content">
+                  <strong>Não foi possível executar</strong>
+                  <p>{erroApi}</p>
+                </div>
+              </div>
+            )}
 
+            {/* Banner de Veredito após o Play */}
             {feedback && (
-              <div className={`veredito veredito-${feedback.tom}`} role="status">
-                <div>
+              <div className={`verdict-banner tone-${feedback.tom}`} role="status">
+                <div className="verdict-content">
                   <strong>{feedback.titulo}</strong>
                   <p>{feedback.detalhe}</p>
                 </div>
-                <button type="button" className="botao botao-branco" onClick={recomecar}>
-                  {ultimoResultado?.veredito === 'vitoria' ? 'Jogar de novo' : 'Arrumar o programa'}
+                <button
+                  type="button"
+                  className="btn-retry"
+                  onClick={() => {
+                    setUltimoResultado(null)
+                    resetarPosicaoPersonagem()
+                  }}
+                >
+                  {ultimoResultado?.veredito === 'vitoria' ? 'Jogar novamente' : 'Corrigir sequência'}
                 </button>
               </div>
             )}
           </section>
 
-          <aside className="painel painel-blocos" aria-label="Blocos">
-            <header className="painel-topo">
-              <h2>Blocos</h2>
+          {/* COLUNA 3: Blocos de ação */}
+          <aside className="panel palette-panel" aria-label="Blocos de ação">
+            <header className="panel-header">
+              <div className="panel-title-group">
+                <span className="panel-dot purple" />
+                <h2>Blocos de ação</h2>
+              </div>
+              <span className="unlimited-badge">∞ Ilimitados</span>
             </header>
-            <p className="painel-ajuda">Arraste para o programa ou clique para colocar no espaço escolhido.</p>
-            <div className="blocos-lista">
+
+            <p className="palette-instructions">
+              Arraste até o <strong>Programador de ações</strong> ou clique para inserir no encaixe
+              selecionado. Ações e caixas vão no corpo; sensores e comparações vão na pergunta.
+            </p>
+
+            <div className="palette-list">
               {(['acao', 'caixa', 'condicao'] as const).map((categoria) => {
                 const itens = paleta.filter((item) => item.categoria === categoria)
                 if (itens.length === 0) return null
+                const titulo =
+                  categoria === 'acao'
+                    ? 'Ações • corpo'
+                    : categoria === 'caixa'
+                      ? 'Caixas • corpo'
+                      : 'Sensores e comparações • pergunta'
                 return (
-                  <div className="blocos-grupo" key={categoria}>
-                    <h3 className={`blocos-titulo titulo-${categoria}`}>{TITULO_DA_CATEGORIA[categoria]}</h3>
-                    <div className="blocos-itens">
-                      {itens.map((item) => (
+                  <div className="palette-grupo" key={categoria}>
+                    <h3 className="palette-grupo-titulo">{titulo}</h3>
+                    {itens.map((item) => {
+                      const chave =
+                        item.categoria === 'acao'
+                          ? JSON.stringify(item.bloco)
+                          : item.categoria === 'caixa'
+                            ? item.caixa
+                            : chaveCondicao(item.condicao)
+                      const icone =
+                        item.categoria === 'acao'
+                          ? iconeBloco(item.bloco)
+                          : item.categoria === 'caixa'
+                            ? item.caixa === 'se'
+                              ? '⑂'
+                              : '⟳'
+                            : '?'
+                      const rotulo =
+                        item.categoria === 'acao'
+                          ? rotuloBloco(item.bloco)
+                          : item.categoria === 'caixa'
+                            ? rotuloCaixa(item.caixa)
+                            : rotuloCondicao(item.condicao)
+                      const meta =
+                        item.categoria === 'acao'
+                          ? 'Ação • 1 passo'
+                          : item.categoria === 'caixa'
+                            ? 'Caixa • envolve outros blocos'
+                            : item.condicao.tipo === 'comparacao'
+                              ? 'Comparação • verdadeiro ou falso'
+                              : 'Sensor • verdadeiro ou falso'
+                      return (
                         <div
-                          key={chaveDaPaleta(item)}
+                          key={chave}
                           draggable={!executando}
                           onDragStart={(e) => iniciarArrasteDaPaleta(e, item)}
                           onDragEnd={() => setArrastando(null)}
@@ -904,18 +822,45 @@ function App() {
                           role="button"
                           tabIndex={executando ? -1 : 0}
                           aria-disabled={executando}
-                          className={`bloco bloco-${item.categoria} ${executando ? 'desligado' : ''}`}
+                          className={`palette-block categoria-${item.categoria} ${
+                            executando ? 'disabled' : ''
+                          }`}
                         >
-                          <span className="bloco-icone" aria-hidden="true">
-                            {iconeDaPaleta(item)}
+                          <span className="palette-block-arrow" aria-hidden="true">
+                            {icone}
                           </span>
-                          <span className="bloco-nome">{rotuloDaPaleta(item)}</span>
+                          <div className="palette-block-info">
+                            <span className="palette-block-title">{rotulo}</span>
+                            <span className="palette-block-meta">{meta}</span>
+                          </div>
+                          <span className="palette-block-add" title="Adicionar ao programador">
+                            +
+                          </span>
                         </div>
-                      ))}
-                    </div>
+                      )
+                    })}
                   </div>
                 )
               })}
+            </div>
+
+            <div className="upcoming-concepts-box">
+              <h3>Próximas Ferramentas</h3>
+              <p>Conforme você avançar pelas 12 fases, esta paleta desbloqueará:</p>
+              <ul>
+                <li>
+                  <code>se / senão</code> + sensores de mundo (Fase 3 e 4)
+                </li>
+                <li>
+                  Laços <code>enquanto</code> e <code>repetir N vezes</code> (Fase 5 e 7)
+                </li>
+                <li>
+                  Rotinas reutilizáveis e variáveis (Fase 8 e 9)
+                </li>
+                <li>
+                  Alforje (Array) e Talentos constantes (Fase 10 e 11)
+                </li>
+              </ul>
             </div>
           </aside>
         </main>

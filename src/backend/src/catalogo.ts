@@ -33,8 +33,6 @@ const FABRICAS: ReadonlyMap<string, FabricaDeFase> = new Map([
 
 export const IDS_DO_CATALOGO: readonly string[] = [...FABRICAS.keys()];
 
-export const FASES_COM_SORTEIO: ReadonlySet<string> = new Set(["fase-4", "fase-5", "fase-6", "fase-10", "fase-12"]);
-
 export function faseDoCatalogo(id: string, semente: number): Fase | null {
   const fabrica = FABRICAS.get(id);
   return fabrica ? structuredClone(fabrica(semente)) : null;
