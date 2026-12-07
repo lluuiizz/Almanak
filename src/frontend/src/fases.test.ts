@@ -113,4 +113,25 @@ describe('Soluções do README no motor do servidor', () => {
   vence('fase 7, a escada (#36)', 'fase-7', [
     repetir(3, mover('direita'), mover('direita'), mover('cima')),
   ])
+
+  const contornar: Rotina = {
+    id: 'r1',
+    nome: ' contornar ',
+    corpo: [
+      virar('esquerda'),
+      faz('avancar'),
+      virar('direita'),
+      faz('avancar'),
+      faz('avancar'),
+      virar('direita'),
+      faz('avancar'),
+      virar('esquerda'),
+    ],
+  }
+  vence(
+    'fase 8, três alcovas (#37, #25)',
+    'fase-8',
+    [repetir(3, { id: 'chamada', tipo: 'chamar', rotinaId: 'r1' })],
+    { rotinas: [contornar] },
+  )
 })

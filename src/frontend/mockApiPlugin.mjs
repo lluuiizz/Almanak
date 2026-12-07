@@ -65,6 +65,14 @@ const TEXTOS = [
       'A escada repete três vezes o mesmo motivo: dois passos à direita e um para cima.',
     dica: 'Conte os degraus no mapa: esse é o número de voltas. Cuidado: mover-se para cima muda o olhar.',
   },
+  {
+    nome: 'Três alcovas',
+    conceito: 'Rotina',
+    descricao: 'A mesma sequência ganha um nome e é chamada.',
+    enunciado:
+      'Três paredes iguais estão no caminho. Crie uma rotina que dá a volta em uma delas e use três vezes.',
+    dica: 'Na rotina, contorne um bloco por cima e termine olhando para a frente. Depois, chame-a dentro de um repetir.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']
