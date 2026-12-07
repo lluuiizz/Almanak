@@ -17,3 +17,4 @@ build/
 # Banco de dados local
 *.sqlite3
 db_data/
+src/database/backups/
