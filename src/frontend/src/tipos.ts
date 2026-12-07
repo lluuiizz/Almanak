@@ -20,6 +20,8 @@ export interface Casa {
   resistencia?: number
   dano?: number
   conteudo?: string
+  /** Porta que, aberta, vira o próprio destino. */
+  liberaDestino?: boolean
 }
 
 export interface Tentativa {
@@ -46,6 +48,10 @@ export interface Personagem {
   vida: number
   ataque: number
   alforje: string[]
+  /** Presente só nas fases em que o alforje existe. */
+  capacidadeDoAlforje?: number
+  /** Item equipado, que soma dano ao ataque. */
+  mao?: string | null
 }
 
 export type Bloco =
@@ -54,6 +60,8 @@ export type Bloco =
   | { tipo: 'avancar' }
   | { tipo: 'atacar' }
   | { tipo: 'pegar' }
+  | { tipo: 'usar'; item: string }
+  | { tipo: 'recuar' }
 
 export interface BlocoInstancia {
   id: string
@@ -63,46 +71,49 @@ export interface BlocoInstancia {
 /* --------------------------------------------------------------------------
  * Árvore de blocos (programador com aninhamento)
  * Sensores e comparações ocupam só a pergunta de uma caixa.
- * Ações (e futuramente chamadas de rotina) ocupam só o corpo.
+ * Ações e chamadas de rotina ocupam só o corpo.
  * -------------------------------------------------------------------------- */
 
-export type Sensor = 'parede_frente' | 'inimigo_frente' | 'item_aqui' | 'cheguei_destino'
+export type Sensor =
+  | 'parede_frente'
+  | 'inimigo_frente'
+  | 'item_aqui'
+  | 'destino'
+  | 'armadilha_frente'
+  | 'passagem_esquerda'
 
-export type VariavelPersonagem = 'vida' | 'ataque'
-export type OperadorComparacao = '>=' | '<=' | '>' | '<' | '=='
+export type OperadorComparacao = '>=' | '<=' | '>' | '<' | '==' | '!='
 
+export type Valor =
+  | { tipo: 'valor'; nome: string }
+  | { tipo: 'numero'; valor: number }
+  | { tipo: 'soma'; esquerda: Valor; direita: Valor }
+
+/** Mesma forma da `Expressao` do servidor; `null` é um encaixe ainda vazio. */
 export type Condicao =
-  | { tipo: 'sensor'; sensor: Sensor }
-  | { tipo: 'nao'; condicao: Condicao }
-  | {
-      tipo: 'comparacao'
-      esquerda: VariavelPersonagem
-      operador: OperadorComparacao
-      direita: number
-    }
+  | { tipo: 'sensor'; nome: Sensor }
+  | { tipo: 'nao'; operando: Condicao | null }
+  | { tipo: 'e' | 'ou'; esquerda: Condicao | null; direita: Condicao | null }
+  | { tipo: 'comparacao'; operador: OperadorComparacao; esquerda: Valor; direita: Valor }
+  | { tipo: 'alforje_contem'; item: string }
 
-/** Ação executável. `ref` é opcional e só serve para o cliente destacar o bloco em execução. */
-export type Acao = Bloco & { ref?: string }
-
-export interface RamoSe {
-  /** `null` enquanto o jogador não encaixou uma pergunta. */
-  condicao: Condicao | null
-  corpo: Instrucao[]
-}
-
+/** Nó da árvore enviada no Play, na mesma forma do `NoPrograma` do servidor. */
 export type Instrucao =
-  | Acao
+  | Bloco
   | {
       tipo: 'se'
-      /** ramos[0] é o `então`; os seguintes são `senão se`. */
-      ramos: RamoSe[]
-      /** `null` quando a caixa não tem `senão`. */
-      senao: Instrucao[] | null
+      pergunta: Condicao | null
+      entao: Instrucao[]
+      senaoSe?: { pergunta: Condicao | null; entao: Instrucao[] }[]
+      senao?: Instrucao[]
     }
-  | { tipo: 'enquanto'; condicao: Condicao | null; corpo: Instrucao[] }
+  | { tipo: 'enquanto'; pergunta: Condicao | null; corpo: Instrucao[] }
   | { tipo: 'repetir'; vezes: number; corpo: Instrucao[] }
+  | { tipo: 'rotina'; nome: string; corpo: Instrucao[] }
+  | { tipo: 'chamar'; nome: string }
 
-export type TipoCaixa = 'se' | 'enquanto' | 'repetir'
+/** `senao` é a caixa `se` que já nasce com o ramo `senão`; `rotina` abre uma nova folha. */
+export type TipoCaixa = 'se' | 'senao' | 'enquanto' | 'repetir' | 'rotina'
 
 export type Veredito =
   | 'sem_vitoria'
@@ -112,8 +123,14 @@ export type Veredito =
   | 'vida_zerada'
   | 'limite_de_passos'
 
+/** Onde, na árvore enviada, está o bloco de um evento: `[2, 'corpo', 0, 'entao', 1]`. */
+export type Caminho = (number | string)[]
+
 export interface Evento {
-  bloco: Acao
+  /** Ausente nos servidores que só emitem ações. */
+  tipo?: 'acao' | 'ramo' | 'laco' | 'chamada'
+  caminho?: Caminho
+  bloco: Instrucao
   personagem: Personagem
   veredito: Veredito
 }
@@ -149,6 +166,8 @@ export interface Fase {
   caixasLiberadas?: TipoCaixa[]
   /** Sensores e comparações disponíveis para encaixar na pergunta. */
   condicoesLiberadas?: Condicao[]
+  /** Valores que entram nos lados de uma comparação (vida, ataque…). */
+  valoresLiberados?: Valor[]
 }
 
 export interface Progresso {
@@ -161,5 +180,6 @@ export interface Resultado {
   veredito: Veredito
   personagem: Personagem
   programa: Instrucao[]
+  aviso?: 'repeticao_sem_fim'
 }
 

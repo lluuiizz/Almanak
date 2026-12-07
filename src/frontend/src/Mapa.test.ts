@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import {
-  FASE_1,
-  FASE_3,
-  FASE_4,
-  FASE_5,
-  FASE_9,
-  abrirTentativaNoServidor,
-  sortearTentativaDaFase,
-} from './dadosFase1'
+import { normalizarTentativa } from './apiFases'
 import {
   casaVisivelNaNeblina,
   ehCasaAtualOuVizinha,
@@ -16,7 +8,8 @@ import {
   obterRepresentacaoCasa,
   tentativaTemNeblina,
 } from './Mapa'
-import type { Casa, Tentativa } from './tipos'
+import { casasDepoisDoEvento, casasVisiveis } from './reproducao'
+import type { Bloco, Casa, Personagem } from './tipos'
 
 describe('Mapa desenhado (Issue #23)', () => {
   it('cada tipo de casa tem uma representação distinta (chave visual, classe CSS, ícone e rótulo)', () => {
@@ -50,7 +43,7 @@ describe('Mapa desenhado (Issue #23)', () => {
 
   it('o olhar do personagem aparece a partir da fase em que virar existe', () => {
     // Fase 1 só tem mover cardeal -> olhar não aparece
-    assert.equal(faseMostraOlhar(FASE_1), false)
+    assert.equal(faseMostraOlhar({ ordem: 1, blocosLiberados: [] }), false)
     assert.equal(
       faseMostraOlhar([
         { tipo: 'mover', direcao: 'direita' },
@@ -60,10 +53,7 @@ describe('Mapa desenhado (Issue #23)', () => {
     )
 
     // A partir da fase em que virar existe (ex: Fase 3, 4, 5, 9), o olhar aparece
-    assert.equal(faseMostraOlhar(FASE_3), true)
-    assert.equal(faseMostraOlhar(FASE_4), true)
-    assert.equal(faseMostraOlhar(FASE_5), true)
-    assert.equal(faseMostraOlhar(FASE_9), true)
+    assert.equal(faseMostraOlhar({ ordem: 3, blocosLiberados: [] }), true)
     assert.equal(
       faseMostraOlhar([
         { tipo: 'avancar' },
@@ -98,60 +88,51 @@ describe('Mapa desenhado (Issue #23)', () => {
     assert.equal(casaVisivelNaNeblina(novaPos, { x: 4, y: 0 }, true), false)
   })
 
-  it('o mapa da tentativa aberta é o estado devolvido pelo servidor, inclusive depois do sorteio', async () => {
-    // 1. Sorteio determinístico na Fase 4 (portão fechado na semente par, aberto na ímpar)
-    const tentativaFechada = sortearTentativaDaFase(FASE_4, 2)
-    const tentativaAberta = sortearTentativaDaFase(FASE_4, 3)
-    assert.equal(tentativaFechada.casas[2].aberto, false)
-    assert.equal(tentativaAberta.casas[2].aberto, true)
-
-    // 2. Sorteio determinístico na Fase 5 (comprimento do corredor varia com a semente)
-    const corredorSemente1 = sortearTentativaDaFase(FASE_5, 1)
-    const corredorSemente2 = sortearTentativaDaFase(FASE_5, 2)
-    assert.notEqual(corredorSemente1.largura, corredorSemente2.largura)
-
-    // 3. Resposta vinda do servidor sobrepõe qualquer estado local
-    const tentativaDoServidor: Tentativa = {
-      semente: 99,
-      faseId: 'fase-4',
-      largura: 4,
-      altura: 1,
-      casas: [
-        { tipo: 'vazio' },
-        { tipo: 'portao', aberto: true },
-        { tipo: 'bau', conteudo: 'chave' },
-        { tipo: 'destino' },
-      ],
-      inicio: {
-        posicao: { x: 0, y: 0 },
-        olhar: 'leste',
-        vida: 3,
-        ataque: 2,
-        alforje: [],
+  it('o mapa da tentativa aberta é o estado devolvido pelo servidor, inclusive depois do sorteio', () => {
+    const fase = { casas: [{ tipo: 'portao', aberto: false }], largura: 1, altura: 1 }
+    const recebida = normalizarTentativa(
+      {
+        semente: 99,
+        estadoInicial: { largura: 2, altura: 1, casas: [{ tipo: 'portao', aberto: true }, { tipo: 'destino' }] },
       },
-      limiteDePassos: 10,
-      programa: [],
-    }
-
-    // Simula resposta HTTP do servidor quando abrirTentativaNoServidor é chamado
-    const fetchMock = (async () =>
-      ({
-        ok: true,
-        json: async () => tentativaDoServidor,
-      }) as Response) as unknown as typeof fetch
-
-    const recebida = await abrirTentativaNoServidor(
-      FASE_4,
-      99,
-      [],
-      fetchMock,
-      'http://servidor-teste.local',
+      fase as never,
     )
     assert.equal(recebida.semente, 99)
-    assert.equal(recebida.largura, 4)
-    assert.equal(recebida.casas[1].tipo, 'portao')
-    assert.equal(recebida.casas[1].aberto, true)
-    assert.equal(recebida.casas[2].tipo, 'bau')
-    assert.equal(recebida.inicio.vida, 3)
+    assert.equal(recebida.largura, 2)
+    assert.deepEqual(recebida.casas, [{ tipo: 'portao', aberto: true }, { tipo: 'destino' }])
+  })
+
+  it('a armadilha só aparece para quem tem Olhar atento', () => {
+    const casas: Casa[] = [{ tipo: 'armadilha', dano: 1 }, { tipo: 'destino' }]
+    assert.deepEqual(casasVisiveis(casas, 'olhar_atento'), casas)
+    assert.equal(casasVisiveis(casas, 'pulso_firme')[0].tipo, 'vazio')
+    assert.equal(casasVisiveis(casas, null)[0].tipo, 'vazio')
+  })
+
+  it('a animação redesenha o guarda derrotado, o baú pego e a porta aberta', () => {
+    const p: Personagem = { posicao: { x: 0, y: 0 }, olhar: 'leste', vida: 1, ataque: 1, alforje: [] }
+    const depois = (casa0: Casa, casa1: Casa, bloco: Bloco, talento: string | null = null, a = p, d = a) =>
+      casasDepoisDoEvento(
+        { largura: 2, altura: 1, casas: [casa0, casa1] },
+        a,
+        { bloco, personagem: d, veredito: 'sem_vitoria' },
+        talento,
+      )
+    const vazio: Casa = { tipo: 'vazio' }
+    const guarda: Casa = { tipo: 'inimigo', resistencia: 2 }
+    assert.equal(depois(vazio, guarda, { tipo: 'atacar' })[1].resistencia, 1)
+    assert.equal(depois(vazio, guarda, { tipo: 'atacar' }, 'pulso_firme')[1].tipo, 'vazio')
+
+    const bau: Casa = { tipo: 'item', conteudo: 'chave' }
+    assert.equal(depois(bau, vazio, { tipo: 'pegar' })[0].tipo, 'vazio')
+    const cheio = { ...p, capacidadeDoAlforje: 1, alforje: ['pedra'] }
+    assert.equal(depois(bau, vazio, { tipo: 'pegar' }, null, cheio)[0].tipo, 'item')
+
+    const porta: Casa = { tipo: 'porta', resistencia: 3, liberaDestino: true }
+    assert.equal(depois(vazio, porta, { tipo: 'atacar' })[1].tipo, 'porta')
+    assert.equal(depois(vazio, porta, { tipo: 'atacar' }, null, { ...p, ataque: 3 })[1].tipo, 'destino')
+    const comChave = { ...p, alforje: ['chave'] }
+    assert.equal(depois(vazio, porta, { tipo: 'usar', item: 'chave' }, null, comChave, p)[1].tipo, 'destino')
+    assert.equal(depois(vazio, porta, { tipo: 'usar', item: 'chave' })[1].tipo, 'porta')
   })
 })

@@ -5,12 +5,14 @@ import type {
   Fase,
   FaseResumo,
   Instrucao,
+  OperadorComparacao,
   Personagem,
   Progresso,
   Resultado,
   Sensor,
   Tentativa,
   TipoCaixa,
+  Valor,
 } from './tipos'
 import type { ItemPaleta } from './programa'
 
@@ -78,6 +80,8 @@ function normalizarPersonagem(bruto: unknown): Personagem {
     olharBruto === 'norte' || olharBruto === 'leste' || olharBruto === 'sul' || olharBruto === 'oeste'
       ? olharBruto
       : 'leste'
+  const capacidadeDoAlforje = lerNumero(obj, 'capacidadeDoAlforje', 'capacidade_do_alforje')
+  const mao = lerTexto(obj, 'mao')
 
   return {
     posicao: {
@@ -88,6 +92,8 @@ function normalizarPersonagem(bruto: unknown): Personagem {
     vida: lerNumero(obj, 'vida') ?? 1,
     ataque: lerNumero(obj, 'ataque') ?? 1,
     alforje: lerArray<string>(obj, 'alforje') ?? [],
+    ...(capacidadeDoAlforje !== undefined ? { capacidadeDoAlforje } : {}),
+    ...(mao !== undefined ? { mao } : {}),
   }
 }
 
@@ -124,6 +130,8 @@ export function normalizarFaseResumo(bruto: unknown): FaseResumo {
   }
 }
 
+const OPERADORES: OperadorComparacao[] = ['>=', '<=', '>', '<', '==', '!=']
+
 function extrairBlocoDaPaleta(item: unknown): ItemPaleta | null {
   if (!item || typeof item !== 'object') return null
   const reg = item as RegistroBruto
@@ -145,29 +153,66 @@ function extrairBlocoDaPaleta(item: unknown): ItemPaleta | null {
     return null
   }
 
-  if (tipo === 'avancar' || tipo === 'atacar' || tipo === 'pegar') {
+  if (
+    tipo === 'avancar' ||
+    tipo === 'atacar' ||
+    tipo === 'pegar' ||
+    tipo === 'recuar'
+  ) {
     return { categoria: 'acao', bloco: { tipo } }
   }
 
-  if (tipo === 'se') {
-    return { categoria: 'caixa', caixa: 'se' }
+  if (tipo === 'usar') {
+    return { categoria: 'acao', bloco: { tipo, item: lerTexto(reg, 'item') ?? 'chave' } }
+  }
+
+  if (
+    tipo === 'se' ||
+    tipo === 'senao' ||
+    tipo === 'enquanto' ||
+    tipo === 'repetir' ||
+    tipo === 'rotina'
+  ) {
+    return { categoria: 'caixa', caixa: tipo }
+  }
+
+  if (tipo === 'nao') return { categoria: 'condicao', condicao: { tipo, operando: null } }
+  if (tipo === 'e' || tipo === 'ou') {
+    return { categoria: 'condicao', condicao: { tipo, esquerda: null, direita: null } }
+  }
+  // A fase libera o operador; os dois lados são escolhidos na pergunta.
+  if (tipo === 'comparacao') {
+    const operador = OPERADORES.find((item) => item === reg.operador)
+    if (!operador) return null
+    return {
+      categoria: 'condicao',
+      condicao: {
+        tipo,
+        operador,
+        esquerda: { tipo: 'valor', nome: 'vida' },
+        direita: { tipo: 'numero', valor: 1 },
+      },
+    }
+  }
+  if (tipo === 'alforje_contem') {
+    return { categoria: 'condicao', condicao: { tipo, item: lerTexto(reg, 'item') ?? 'chave' } }
   }
 
   if (tipo === 'sensor') {
     const nome = lerTexto(reg, 'nome', 'sensor')
     if (nome && nome.trim().length > 0) {
-      return { categoria: 'condicao', condicao: { tipo: 'sensor', sensor: nome as Sensor } }
+      return { categoria: 'condicao', condicao: { tipo: 'sensor', nome: nome as Sensor } }
     }
     return null
   }
 
-  // enquanto, repetir, rotina, chamar, comparacao, nao, e, ou e tipos desconhecidos são ignorados
+  // chamar nasce das rotinas do jogador, e tipos desconhecidos são ignorados
   return null
 }
 
 /**
  * Converte `blocosLiberados` (formato JSON da API/#81) nos itens exibidos na paleta,
- * mantendo apenas ações suportadas, `se` e `sensor` com `nome`.
+ * mantendo apenas os blocos que o programador sabe montar.
  */
 export function itensDaPaletaDeBlocosLiberados(
   blocosLiberados: unknown[],
@@ -189,13 +234,30 @@ export function itensDaPaletaDeBlocosLiberados(
     adicionar(extrairBlocoDaPaleta(bruto))
   }
   for (const caixa of caixasExtras) {
-    if (caixa === 'se') adicionar({ categoria: 'caixa', caixa: 'se' })
+    adicionar({ categoria: 'caixa', caixa })
   }
   for (const cond of condicoesExtras) {
-    if (cond.tipo === 'sensor') adicionar({ categoria: 'condicao', condicao: cond })
+    adicionar({ categoria: 'condicao', condicao: cond })
   }
 
   return itens
+}
+
+/**
+ * Valores que a fase deixa usar numa comparação. Com `soma` liberada, o ataque
+ * também pode ser lido já somado à constante do talento.
+ */
+function valoresDeBlocosLiberados(blocos: unknown[]): Valor[] {
+  const registros = blocos.filter((b): b is RegistroBruto => Boolean(b) && typeof b === 'object')
+  const valores = registros
+    .filter((b) => b.tipo === 'valor' && typeof b.nome === 'string')
+    .map((b): Valor => ({ tipo: 'valor', nome: b.nome as string }))
+  const ataque = valores.find((v) => v.tipo === 'valor' && v.nome === 'ataque')
+  const talento = valores.find((v) => v.tipo === 'valor' && v.nome === 'DANO_TALENTO')
+  if (ataque && talento && registros.some((b) => b.tipo === 'soma')) {
+    valores.push({ tipo: 'soma', esquerda: ataque, direita: talento })
+  }
+  return valores
 }
 
 export function normalizarFase(bruto: unknown): Fase {
@@ -211,6 +273,7 @@ export function normalizarFase(bruto: unknown): Fase {
   const casas = lerArray<Casa>(obj, 'casas', 'casasBase', 'casas_base') ?? []
   const blocosBrutos = lerArray<unknown>(obj, 'blocosLiberados', 'blocos_liberados') ?? []
 
+  const valoresLiberados = valoresDeBlocosLiberados(blocosBrutos)
   const acoes: Bloco[] = []
   const caixasExtraidas: TipoCaixa[] = []
   const condicoesExtraidas: Condicao[] = []
@@ -254,6 +317,7 @@ export function normalizarFase(bruto: unknown): Fase {
     ...(exibirOlhar !== undefined ? { exibirOlhar } : {}),
     ...(caixasLiberadas ? { caixasLiberadas } : {}),
     ...(condicoesLiberadas ? { condicoesLiberadas } : {}),
+    ...(valoresLiberados.length > 0 ? { valoresLiberados } : {}),
   }
 }
 
@@ -304,6 +368,15 @@ export function normalizarTentativa(bruto: unknown, fase?: Fase): Tentativa {
   }
 }
 
+/** `mensagem` do corpo de erro da API, quando houver. */
+async function lerMotivoDoErro(resposta: Response): Promise<string | undefined> {
+  try {
+    return lerTexto((await resposta.json()) as RegistroBruto, 'mensagem')
+  } catch {
+    return undefined
+  }
+}
+
 async function requisitarJson(
   url: string,
   opcoes: RequestInit | undefined,
@@ -318,7 +391,11 @@ async function requisitarJson(
   }
 
   if (!resposta.ok) {
-    throw new ErroApi(`${contextoErro} (HTTP ${resposta.status}).`, resposta.status)
+    const motivo = await lerMotivoDoErro(resposta)
+    throw new ErroApi(
+      `${contextoErro} (HTTP ${resposta.status})${motivo ? `: ${motivo}` : ''}.`,
+      resposta.status,
+    )
   }
 
   try {
@@ -442,7 +519,7 @@ export async function abrirTentativaNaApi(
 }
 
 /**
- * Executa o programa na API (`POST /fases/:id/executar`).
+ * Executa o programa na API (`POST /tentativas/:id/execucoes`).
  * Não simula ou reconstitui a execução localmente em caso de falha.
  */
 export async function executarTentativaNaApi(
@@ -450,24 +527,43 @@ export async function executarTentativaNaApi(
   programa: Instrucao[],
   fetchImpl: typeof fetch = fetch,
   apiUrlOverride?: string,
-  jogadorId: string = JOGADOR_LOCAL_ID,
 ): Promise<Resultado> {
+  const contextoErro = `Falha ao executar programa na fase "${tentativa.faseId}"`
+  if (!tentativa.id) throw new ErroApi(`${contextoErro}: a tentativa não tem id.`)
   const apiUrl = obterApiUrl(apiUrlOverride)
   const payload = await requisitarJson(
-    `${apiUrl}/fases/${encodeURIComponent(tentativa.faseId)}/executar`,
+    `${apiUrl}/tentativas/${encodeURIComponent(tentativa.id)}/execucoes`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        programa,
-        semente: tentativa.semente,
-        jogadorId,
-        ...(tentativa.id ? { tentativaId: tentativa.id } : {}),
-      }),
+      body: JSON.stringify({ programa }),
     },
     fetchImpl,
-    `Falha ao executar programa na fase "${tentativa.faseId}"`,
+    contextoErro,
   )
 
   return payload as Resultado
+}
+
+/**
+ * Grava o talento permanente do jogador (`POST /jogadores/:id/talento`).
+ */
+export async function escolherTalentoNaApi(
+  talento: string,
+  jogadorId: string = JOGADOR_LOCAL_ID,
+  fetchImpl: typeof fetch = fetch,
+  apiUrlOverride?: string,
+): Promise<Progresso> {
+  const apiUrl = obterApiUrl(apiUrlOverride)
+  const payload = await requisitarJson(
+    `${apiUrl}/jogadores/${encodeURIComponent(jogadorId)}/talento`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ talento }),
+    },
+    fetchImpl,
+    'Falha ao gravar o talento',
+  )
+  return normalizarProgresso(payload)
 }

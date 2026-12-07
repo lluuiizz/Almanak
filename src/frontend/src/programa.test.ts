@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { FASE_5, interpretarArvore, sortearTentativaDaFase } from './dadosFase1'
 import {
   LISTA_RAIZ,
   adicionarSenaoSe,
@@ -8,7 +7,6 @@ import {
   contarBlocos,
   criarNo,
   definirCondicao,
-  definirVezes,
   inserirNo,
   listaCorpoId,
   listaSenaoId,
@@ -16,16 +14,17 @@ import {
   paraArvore,
   perguntasVazias,
   podeEncaixar,
+  proximoEncaixeVazio,
   removerRamo,
   type NoEnquanto,
   type NoPrograma,
   type NoSe,
 } from './programa'
-import type { Condicao, Instrucao, Tentativa } from './tipos'
+import type { Condicao, Instrucao } from './tipos'
 
 const avancar = criarNo({ categoria: 'acao', bloco: { tipo: 'avancar' } })
-const paredeFrente: Condicao = { tipo: 'sensor', sensor: 'parede_frente' }
-const naoParede: Condicao = { tipo: 'nao', condicao: paredeFrente }
+const paredeFrente: Condicao = { tipo: 'sensor', nome: 'parede_frente' }
+const naoParede: Condicao = { tipo: 'nao', operando: paredeFrente }
 
 function novaAcao(bloco: Parameters<typeof criarNo>[0] & { categoria: 'acao' }) {
   return criarNo(bloco)
@@ -39,11 +38,6 @@ function novoEnquanto(): NoEnquanto {
   return criarNo({ categoria: 'caixa', caixa: 'enquanto' }) as NoEnquanto
 }
 
-/** Remove `ref` (só usado pelo cliente para destacar o bloco) para comparar estruturas. */
-function semRef(arvore: Instrucao[]): unknown {
-  return JSON.parse(JSON.stringify(arvore, (chave, valor) => (chave === 'ref' ? undefined : valor)))
-}
-
 describe('Programador em árvore (blocos-caixa)', () => {
   it('um bloco-caixa tem a pergunta no cabeçalho e o corpo como lista própria', () => {
     const enquanto = novoEnquanto()
@@ -51,8 +45,8 @@ describe('Programador em árvore (blocos-caixa)', () => {
     arvore = definirCondicao(arvore, enquanto.id, naoParede)
     arvore = inserirNo(arvore, listaCorpoId(enquanto.id), 0, avancar)
 
-    assert.deepEqual(semRef(paraArvore(arvore)), [
-      { tipo: 'enquanto', condicao: naoParede, corpo: [{ tipo: 'avancar' }] },
+    assert.deepEqual(paraArvore(arvore), [
+      { tipo: 'enquanto', pergunta: naoParede, corpo: [{ tipo: 'avancar' }] },
     ])
   })
 
@@ -67,7 +61,7 @@ describe('Programador em árvore (blocos-caixa)', () => {
     assert.deepEqual(atual.senao, [], 'senão presente')
 
     const [entao, senaoSe] = atual.ramos
-    arvore = definirCondicao(arvore, entao.id, { tipo: 'sensor', sensor: 'inimigo_frente' })
+    arvore = definirCondicao(arvore, entao.id, { tipo: 'sensor', nome: 'inimigo_frente' })
     arvore = definirCondicao(arvore, senaoSe.id, paredeFrente)
     arvore = inserirNo(arvore, entao.id, 0, novaAcao({ categoria: 'acao', bloco: { tipo: 'atacar' } }))
     arvore = inserirNo(
@@ -78,13 +72,12 @@ describe('Programador em árvore (blocos-caixa)', () => {
     )
     arvore = inserirNo(arvore, listaSenaoId(se.id), 0, avancar)
 
-    assert.deepEqual(semRef(paraArvore(arvore)), [
+    assert.deepEqual(paraArvore(arvore), [
       {
         tipo: 'se',
-        ramos: [
-          { condicao: { tipo: 'sensor', sensor: 'inimigo_frente' }, corpo: [{ tipo: 'atacar' }] },
-          { condicao: paredeFrente, corpo: [{ tipo: 'virar', sentido: 'esquerda' }] },
-        ],
+        pergunta: { tipo: 'sensor', nome: 'inimigo_frente' },
+        entao: [{ tipo: 'atacar' }],
+        senaoSe: [{ pergunta: paredeFrente, entao: [{ tipo: 'virar', sentido: 'esquerda' }] }],
         senao: [{ tipo: 'avancar' }],
       },
     ])
@@ -116,7 +109,7 @@ describe('Programador em árvore (blocos-caixa)', () => {
     let arvore: NoPrograma[] = inserirNo([], LISTA_RAIZ, 0, enquanto)
     arvore = definirCondicao(arvore, enquanto.id, {
       tipo: 'nao',
-      condicao: { tipo: 'sensor', sensor: 'cheguei_destino' },
+      operando: { tipo: 'sensor', nome: 'destino' },
     })
     arvore = inserirNo(arvore, listaCorpoId(enquanto.id), 0, se)
     arvore = definirCondicao(arvore, se.ramos[0].id, paredeFrente)
@@ -143,53 +136,21 @@ describe('Programador em árvore (blocos-caixa)', () => {
     assert.equal(movida[1].id, avancar.id)
   })
 
-  it('a árvore enviada no Play preserva o aninhamento e é executada respeitando-o', () => {
-    // enquanto (não parede à frente) avançar; virar à direita; avançar
-    const enquanto = novoEnquanto()
-    let arvore: NoPrograma[] = inserirNo([], LISTA_RAIZ, 0, enquanto)
-    arvore = definirCondicao(arvore, enquanto.id, naoParede)
-    arvore = inserirNo(arvore, listaCorpoId(enquanto.id), 0, avancar)
-    arvore = inserirNo(
-      arvore,
-      LISTA_RAIZ,
-      1,
-      novaAcao({ categoria: 'acao', bloco: { tipo: 'virar', sentido: 'direita' } }),
-    )
-    arvore = inserirNo(arvore, LISTA_RAIZ, 2, novaAcao({ categoria: 'acao', bloco: { tipo: 'avancar' } }))
-
-    const enviada = paraArvore(arvore)
-    // Ida e volta por JSON (o que trafega no Play) mantém a mesma árvore.
-    assert.deepEqual(JSON.parse(JSON.stringify(enviada)), enviada)
-
-    // O mesmo programa vence o corredor cego em todos os comprimentos sorteados.
-    for (const semente of [1, 2, 3]) {
-      const tentativa: Tentativa = sortearTentativaDaFase(FASE_5, semente, enviada)
-      const resultado = interpretarArvore(tentativa, enviada, tentativa.inicio)
-      assert.equal(resultado.veredito, 'vitoria', `semente ${semente}`)
-      assert.deepEqual(resultado.programa, enviada)
-      // Cada evento aponta para o nó da folha que o gerou.
-      assert.ok(resultado.eventos.every((ev) => typeof ev.bloco.ref === 'string'))
-    }
-  })
-
-  it('repetir N vezes repete o corpo e um laço sem fim para no limite de passos', () => {
-    const repetir = criarNo({ categoria: 'caixa', caixa: 'repetir' })
-    let arvore: NoPrograma[] = inserirNo([], LISTA_RAIZ, 0, repetir)
-    arvore = definirVezes(arvore, repetir.id, 3)
-    arvore = inserirNo(arvore, listaCorpoId(repetir.id), 0, avancar)
-    const tentativa = sortearTentativaDaFase(FASE_5, 3) // corredor com 5 casas livres
-    const r = interpretarArvore(tentativa, paraArvore(arvore), tentativa.inicio)
-    assert.equal(r.eventos.length, 3)
-    assert.deepEqual(r.personagem.posicao, { x: 3, y: 0 })
-
-    const eterno: Instrucao[] = [
-      { tipo: 'enquanto', condicao: paredeFrente, corpo: [{ tipo: 'virar', sentido: 'esquerda' }, { tipo: 'virar', sentido: 'direita' }] },
-    ]
-    const preso = interpretarArvore(
-      { ...tentativa, casas: tentativa.casas.map(() => ({ tipo: 'parede' as const })), inicio: tentativa.inicio },
-      eterno,
-      tentativa.inicio,
-    )
-    assert.equal(preso.veredito, 'limite_de_passos')
+  it('os encaixes de e/ou/não são preenchidos um a um', () => {
+    const se = novoSe()
+    const id = se.ramos[0].id
+    let arvore = inserirNo([], LISTA_RAIZ, 0, se)
+    arvore = definirCondicao(arvore, id, { tipo: 'e', esquerda: null, direita: null })
+    assert.equal(perguntasVazias(arvore), 2)
+    arvore = definirCondicao(arvore, `${id}/esquerda`, { tipo: 'nao', operando: null })
+    assert.equal(proximoEncaixeVazio(arvore, id), `${id}/esquerda/operando`)
+    arvore = definirCondicao(arvore, `${id}/esquerda/operando`, paredeFrente)
+    arvore = definirCondicao(arvore, `${id}/direita`, paredeFrente)
+    assert.equal(perguntasVazias(arvore), 0)
+    assert.deepEqual((arvore[0] as NoSe).ramos[0].condicao, {
+      tipo: 'e',
+      esquerda: naoParede,
+      direita: paredeFrente,
+    })
   })
 })

@@ -1,54 +1,26 @@
-import {
-  FASE_1,
-  FASE_3,
-  FASE_4,
-  FASE_5,
-  interpretarArvore,
-  sortearTentativaDaFase,
-} from './src/dadosFase1.ts'
+import { fileURLToPath } from 'node:url'
 
-const FASE_2_CURVA = {
-  id: 'fase-2',
-  ordem: 2,
-  nome: 'A curva',
-  conceito: 'Ordem',
-  enunciado:
-    'Mapa em L. Ainda só sequência, agora longa o bastante para a ordem dos movimentos importar.',
-  dicaTutorial: 'Siga à direita até o canto e depois desça até o Destino.',
-  largura: 4,
-  altura: 3,
-  casas: [
-    { tipo: 'vazio' },
-    { tipo: 'vazio' },
-    { tipo: 'vazio' },
-    { tipo: 'vazio' },
-    { tipo: 'parede' },
-    { tipo: 'parede' },
-    { tipo: 'parede' },
-    { tipo: 'vazio' },
-    { tipo: 'parede' },
-    { tipo: 'parede' },
-    { tipo: 'parede' },
-    { tipo: 'destino' },
-  ],
-  blocosLiberados: [
-    { tipo: 'mover', direcao: 'esquerda' },
-    { tipo: 'mover', direcao: 'direita' },
-    { tipo: 'mover', direcao: 'cima' },
-    { tipo: 'mover', direcao: 'baixo' },
-  ],
-  inicio: {
-    posicao: { x: 0, y: 0 },
-    olhar: 'leste',
-    vida: 1,
-    ataque: 1,
-    alforje: [],
+/*
+ * API de desenvolvimento (`npm run dev:mock`), sem banco e sem Docker.
+ * O catálogo e o motor são os do backend, carregados de `src/backend`; aqui
+ * ficam só os textos das fases e o progresso em memória.
+ */
+
+const BACKEND = fileURLToPath(new URL('../backend/src', import.meta.url))
+
+const TEXTOS = [
+  {
+    nome: 'Tutorial',
+    conceito: 'Sequência',
+    descricao: 'Um e dois passos até o destino.',
+    enunciado:
+      'Leve o personagem até o Destino. Clique nos blocos para montar o caminho e aperte Play.',
+    dica: 'O Destino está a dois passos para a direita.',
   },
-  limiteDePassos: 10,
-  condicaoDeVitoria: 'chegar_no_destino',
-}
+]
 
-const FASES_MOCK = [FASE_1, FASE_2_CURVA, FASE_3, FASE_4, FASE_5]
+const TALENTOS = ['pulso_firme', 'olhar_atento']
+const JOGADOR_PADRAO = '00000000-0000-0000-0000-000000000001'
 
 function lerCorpoJson(req) {
   return new Promise((resolve) => {
@@ -71,14 +43,9 @@ function enviarJson(res, status, payload) {
   res.end(JSON.stringify(payload))
 }
 
-function blocosParaApi(fase) {
-  return [
-    ...fase.blocosLiberados,
-    ...(fase.caixasLiberadas ?? []).map((tipo) => ({ tipo })),
-    ...(fase.condicoesLiberadas ?? []).map((cond) =>
-      cond.tipo === 'sensor' ? { tipo: 'sensor', nome: cond.sensor } : cond,
-    ),
-  ]
+function fichaDaFase(fase) {
+  const ordem = Number(fase.id.replace('fase-', ''))
+  return { ...fase, ordem, ...TEXTOS[ordem - 1], temNeblina: Boolean(fase.temNeblina) }
 }
 
 export function mockApiPlugin() {
@@ -98,113 +65,83 @@ export function mockApiPlugin() {
   return {
     name: 'almanak-mock-api',
     configureServer(server) {
+      const carregar = (modulo) => server.ssrLoadModule(`${BACKEND}/${modulo}.ts`)
+
       server.middlewares.use('/__mock_api', async (req, res, next) => {
         const metodo = req.method ?? 'GET'
         const caminho = (req.url ?? '/').split('?')[0]
 
         if (metodo === 'GET' && caminho === '/fases') {
-          enviarJson(
-            res,
-            200,
-            FASES_MOCK.map((f) => ({
-              id: f.id,
-              ordem: f.ordem,
-              nome: f.nome,
-              conceito: f.conceito,
-              descricao: f.enunciado,
-              limiteDePassos: f.limiteDePassos,
-              temNeblina: Boolean(f.temNeblina),
-              blocosLiberados: blocosParaApi(f),
-            })),
-          )
+          const { montarCatalogo } = await carregar('catalogo')
+          enviarJson(res, 200, { fases: montarCatalogo(1).map(fichaDaFase) })
           return
         }
 
-        const matchFase = caminho.match(/^\/fases\/([^/]+)$/)
-        if (metodo === 'GET' && matchFase) {
-          const fase = FASES_MOCK.find((f) => f.id === decodeURIComponent(matchFase[1]))
-          if (!fase) {
-            enviarJson(res, 404, { erro: 'Fase não encontrada' })
-            return
-          }
-          enviarJson(res, 200, {
-            id: fase.id,
-            ordem: fase.ordem,
-            nome: fase.nome,
-            conceito: fase.conceito,
-            enunciado: fase.enunciado,
-            dica: fase.dicaTutorial,
-            largura: fase.largura,
-            altura: fase.altura,
-            casas: fase.casas,
-            inicio: fase.inicio,
-            limiteDePassos: fase.limiteDePassos,
-            temNeblina: Boolean(fase.temNeblina),
-            exibirOlhar: fase.exibirOlhar,
-            blocosLiberados: blocosParaApi(fase),
-          })
-          return
-        }
+        const matchFase = caminho.match(/^\/fases\/([^/]+)(\/tentativas)?$/)
+        if (matchFase) {
+          const abrir = metodo === 'POST' && Boolean(matchFase[2])
+          if (!abrir && (metodo !== 'GET' || matchFase[2])) return next()
 
-        const matchTentativa = caminho.match(/^\/fases\/([^/]+)\/tentativas$/)
-        if (metodo === 'POST' && matchTentativa) {
-          const fase = FASES_MOCK.find((f) => f.id === decodeURIComponent(matchTentativa[1]))
+          const body = abrir ? await lerCorpoJson(req) : {}
+          const sorteada = 1 + Math.floor(Math.random() * 1000)
+          const semente = Number.isInteger(body.semente) ? body.semente : abrir ? sorteada : 1
+          const { faseDoCatalogo } = await carregar('catalogo')
+          const fase = faseDoCatalogo(decodeURIComponent(matchFase[1]), semente)
           if (!fase) {
-            enviarJson(res, 404, { erro: 'Fase não encontrada' })
+            enviarJson(res, 404, { erro: 'nao_encontrado', mensagem: 'fase não encontrada' })
             return
           }
-          const body = await lerCorpoJson(req)
-          const semente = typeof body.semente === 'number' ? body.semente : 1
-          const tentativa = sortearTentativaDaFase(fase, semente, [])
+          if (!abrir) {
+            enviarJson(res, 200, fichaDaFase(fase))
+            return
+          }
+
           seqTentativa += 1
           const id = `mock-tentativa-${seqTentativa}`
-          const comId = { ...tentativa, id }
-          tentativasPorId.set(id, comId)
+          const jogadorId = typeof body.jogadorId === 'string' ? body.jogadorId : JOGADOR_PADRAO
+          tentativasPorId.set(id, { fase, semente, jogadorId })
           enviarJson(res, 201, {
             id,
-            semente: comId.semente,
-            faseId: comId.faseId,
+            semente,
+            faseId: fase.id,
             estadoInicial: {
-              largura: comId.largura,
-              altura: comId.altura,
-              casas: comId.casas,
-              personagem: comId.inicio,
-              limiteDePassos: comId.limiteDePassos,
-              temNeblina: Boolean(comId.temNeblina),
+              largura: fase.largura,
+              altura: fase.altura,
+              casas: fase.casas,
+              personagem: fase.inicio,
+              limiteDePassos: fase.limiteDePassos,
+              temNeblina: Boolean(fase.temNeblina),
             },
           })
           return
         }
 
-        const matchExecutar = caminho.match(/^\/fases\/([^/]+)\/executar$/)
-        if (metodo === 'POST' && matchExecutar) {
-          const faseId = decodeURIComponent(matchExecutar[1])
-          const fase = FASES_MOCK.find((f) => f.id === faseId)
-          if (!fase) {
-            enviarJson(res, 404, { erro: 'Fase não encontrada' })
+        const matchExecucao = caminho.match(/^\/tentativas\/([^/]+)\/execucoes$/)
+        if (metodo === 'POST' && matchExecucao) {
+          const tentativa = tentativasPorId.get(decodeURIComponent(matchExecucao[1]))
+          if (!tentativa) {
+            enviarJson(res, 404, { erro: 'nao_encontrado', mensagem: 'tentativa não encontrada' })
             return
           }
-          const body = await lerCorpoJson(req)
-          const programa = Array.isArray(body.programa) ? body.programa : []
-          const tentativaId = typeof body.tentativaId === 'string' ? body.tentativaId : undefined
-          const semente = typeof body.semente === 'number' ? body.semente : 1
-          const jogadorId =
-            typeof body.jogadorId === 'string'
-              ? body.jogadorId
-              : '00000000-0000-0000-0000-000000000001'
-
-          const tentativa =
-            (tentativaId ? tentativasPorId.get(tentativaId) : undefined) ??
-            sortearTentativaDaFase(fase, semente, programa)
-
-          const resultado = interpretarArvore(tentativa, programa, tentativa.inicio)
-          if (resultado.veredito === 'vitoria') {
-            const prog = obterProgresso(jogadorId)
-            if (!prog.fasesConcluidas.includes(faseId)) {
-              prog.fasesConcluidas.push(faseId)
+          const { programa } = await lerCorpoJson(req)
+          const { validarPrograma } = await carregar('arvore')
+          const { abrirTentativa } = await carregar('fase1')
+          const { executar } = await carregar('motor')
+          const { fase, semente, jogadorId } = tentativa
+          const prog = obterProgresso(jogadorId)
+          try {
+            const resultado = executar(
+              abrirTentativa(fase, validarPrograma(programa), semente, prog.talento),
+            )
+            if (resultado.veredito === 'vitoria' && !prog.fasesConcluidas.includes(fase.id)) {
+              prog.fasesConcluidas.push(fase.id)
             }
+            enviarJson(res, 201, resultado)
+          } catch (erro) {
+            // ProgramaInvalido e BlocoNaoLiberado trazem `codigo`; o resto é defeito.
+            const status = erro?.codigo ? 422 : 500
+            enviarJson(res, status, { erro: erro?.codigo ?? 'erro_interno', mensagem: erro?.message })
           }
-          enviarJson(res, 200, resultado)
           return
         }
 
@@ -212,6 +149,21 @@ export function mockApiPlugin() {
         if (metodo === 'GET' && matchProgresso) {
           const jogadorId = decodeURIComponent(matchProgresso[1])
           enviarJson(res, 200, obterProgresso(jogadorId))
+          return
+        }
+
+        const matchTalento = caminho.match(/^\/jogadores\/([^/]+)\/talento$/)
+        if (metodo === 'POST' && matchTalento) {
+          const prog = obterProgresso(decodeURIComponent(matchTalento[1]))
+          const { talento } = await lerCorpoJson(req)
+          if (!TALENTOS.includes(talento)) {
+            enviarJson(res, 422, { erro: 'talento_invalido' })
+          } else if (prog.talento) {
+            enviarJson(res, 409, { erro: 'talento_ja_escolhido' })
+          } else {
+            prog.talento = talento
+            enviarJson(res, 200, prog)
+          }
           return
         }
 

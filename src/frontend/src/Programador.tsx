@@ -7,10 +7,13 @@ import {
   listaCorpoId,
   listaSenaoId,
   rotuloCondicao,
+  rotuloItem,
+  rotuloValor,
   type ItemPaleta,
   type NoPrograma,
+  type Rotina,
 } from './programa'
-import type { Condicao } from './tipos'
+import type { Condicao, Valor } from './tipos'
 
 /* --------------------------------------------------------------------------
  * Arraste: cada categoria usa um tipo MIME próprio. No `dragover` o navegador
@@ -52,6 +55,7 @@ export interface AcoesProgramador {
   remover: (id: string) => void
   deslocar: (id: string, delta: -1 | 1) => void
   retirarCondicao: (perguntaId: string) => void
+  trocarCondicao: (perguntaId: string, condicao: Condicao) => void
   adicionarSenaoSe: (seId: string) => void
   removerRamo: (seId: string, ramoId: string) => void
   alternarSenao: (seId: string) => void
@@ -65,6 +69,9 @@ interface ContextoProgramador {
   desabilitado: boolean
   refAtiva: string | null
   alvo: Alvo
+  rotinas: Rotina[]
+  permiteSenao: boolean
+  valores: Valor[]
 }
 
 /* ------------------------------- lista ------------------------------------ */
@@ -141,6 +148,40 @@ function ListaCorpo({
 
 /* ------------------------------ pergunta ---------------------------------- */
 
+const ITENS_DO_ALFORJE = ['chave', 'tocha', 'pedra', 'pocao']
+const NUMEROS = Array.from({ length: 10 }, (_, valor): Valor => ({ tipo: 'numero', valor }))
+
+/** Um lado da comparação: os valores que a fase liberou ou um número. */
+function SeletorValor({
+  ctx,
+  rotulo,
+  valor,
+  aoTrocar,
+}: {
+  ctx: ContextoProgramador
+  rotulo: string
+  valor: Valor
+  aoTrocar: (valor: Valor) => void
+}) {
+  const opcoes = [...ctx.valores, ...NUMEROS]
+  return (
+    <select
+      className="seletor-pergunta"
+      aria-label={rotulo}
+      value={JSON.stringify(valor)}
+      disabled={ctx.desabilitado}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => aoTrocar(JSON.parse(e.target.value) as Valor)}
+    >
+      {opcoes.map((opcao) => (
+        <option key={JSON.stringify(opcao)} value={JSON.stringify(opcao)}>
+          {rotuloValor(opcao)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 function Pergunta({
   ctx,
   perguntaId,
@@ -167,6 +208,7 @@ function Pergunta({
         ctx.acoes.selecionarAlvo({ encaixe: 'pergunta', perguntaId })
       }}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           ctx.acoes.selecionarAlvo({ encaixe: 'pergunta', perguntaId })
@@ -190,7 +232,60 @@ function Pergunta({
       (
       {condicao ? (
         <>
-          <span className="pergunta-texto">{rotuloCondicao(condicao)}</span>
+          {condicao.tipo === 'nao' ? (
+            <>
+              <span className="operador">não</span>
+              <Pergunta ctx={ctx} perguntaId={`${perguntaId}/operando`} condicao={condicao.operando} />
+            </>
+          ) : condicao.tipo === 'e' || condicao.tipo === 'ou' ? (
+            <>
+              <Pergunta ctx={ctx} perguntaId={`${perguntaId}/esquerda`} condicao={condicao.esquerda} />
+              <span className="operador">{condicao.tipo}</span>
+              <Pergunta ctx={ctx} perguntaId={`${perguntaId}/direita`} condicao={condicao.direita} />
+            </>
+          ) : condicao.tipo === 'comparacao' ? (
+            <>
+              <SeletorValor
+                ctx={ctx}
+                rotulo="Lado esquerdo da comparação"
+                valor={condicao.esquerda}
+                aoTrocar={(esquerda) =>
+                  ctx.acoes.trocarCondicao(perguntaId, { ...condicao, esquerda })
+                }
+              />
+              <span className="operador">{condicao.operador}</span>
+              <SeletorValor
+                ctx={ctx}
+                rotulo="Lado direito da comparação"
+                valor={condicao.direita}
+                aoTrocar={(direita) =>
+                  ctx.acoes.trocarCondicao(perguntaId, { ...condicao, direita })
+                }
+              />
+            </>
+          ) : condicao.tipo === 'alforje_contem' ? (
+            <>
+              <span className="pergunta-texto">algum item do alforje é</span>
+              <select
+                className="seletor-pergunta"
+                aria-label="Item procurado no alforje"
+                value={condicao.item}
+                disabled={ctx.desabilitado}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) =>
+                  ctx.acoes.trocarCondicao(perguntaId, { ...condicao, item: e.target.value })
+                }
+              >
+                {ITENS_DO_ALFORJE.map((item) => (
+                  <option key={item} value={item}>
+                    {rotuloItem(item)}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <span className="pergunta-texto">{rotuloCondicao(condicao)}</span>
+          )}
           <button
             type="button"
             className="pergunta-retirar"
@@ -206,7 +301,7 @@ function Pergunta({
           </button>
         </>
       ) : (
-        <span className="pergunta-placeholder">encaixe um sensor</span>
+        <span className="pergunta-placeholder">coloque uma pergunta</span>
       )}
       )
     </span>
@@ -301,7 +396,7 @@ function ItemNo({
     },
   }
 
-  if (no.tipo === 'acao') {
+  if (no.tipo === 'acao' || no.tipo === 'chamar') {
     const ativo = ctx.refAtiva === no.id
     return (
       <li
@@ -310,9 +405,11 @@ function ItemNo({
         data-no-id={no.id}
       >
         <span className="block-badge" aria-hidden="true">
-          {iconeBloco(no.bloco)}
+          {no.tipo === 'chamar' ? 'ƒ' : iconeBloco(no.bloco)}
         </span>
-        <span className="block-name">{rotuloBloco(no.bloco)}</span>
+        <span className="block-name">{no.tipo === 'chamar'
+            ? `Chamar ${ctx.rotinas.find((rotina) => rotina.id === no.rotinaId)?.nome ?? ''}`
+            : rotuloBloco(no.bloco)}</span>
         <BotoesNo ctx={ctx} id={no.id} indice={indice} total={total} />
       </li>
     )
@@ -343,7 +440,7 @@ function ItemNo({
                 </button>
               )}
             </div>
-            <ListaCorpo ctx={ctx} listaId={ramo.id} nos={ramo.corpo} vazio="ações deste ramo" />
+            <ListaCorpo ctx={ctx} listaId={ramo.id} nos={ramo.corpo} vazio="coloque ações aqui" />
           </div>
         ))}
         {no.senao !== null && (
@@ -355,10 +452,11 @@ function ItemNo({
               ctx={ctx}
               listaId={listaSenaoId(no.id)}
               nos={no.senao}
-              vazio="ações do senão"
+              vazio="coloque ações aqui"
             />
           </div>
         )}
+        {ctx.permiteSenao && (
         <div className="caixa-rodape">
           <button
             type="button"
@@ -377,6 +475,7 @@ function ItemNo({
             {no.senao === null ? '+ senão' : '− senão'}
           </button>
         </div>
+        )}
       </>
     )
   } else if (no.tipo === 'enquanto') {
@@ -387,7 +486,7 @@ function ItemNo({
           <Pergunta ctx={ctx} perguntaId={no.id} condicao={no.condicao} />
           <BotoesNo ctx={ctx} id={no.id} indice={indice} total={total} />
         </div>
-        <ListaCorpo ctx={ctx} listaId={listaCorpoId(no.id)} nos={no.corpo} vazio="ações repetidas" />
+        <ListaCorpo ctx={ctx} listaId={listaCorpoId(no.id)} nos={no.corpo} vazio="coloque ações aqui" />
       </div>
     )
   } else {
@@ -408,14 +507,16 @@ function ItemNo({
           <span className="caixa-palavra">vezes</span>
           <BotoesNo ctx={ctx} id={no.id} indice={indice} total={total} />
         </div>
-        <ListaCorpo ctx={ctx} listaId={listaCorpoId(no.id)} nos={no.corpo} vazio="ações repetidas" />
+        <ListaCorpo ctx={ctx} listaId={listaCorpoId(no.id)} nos={no.corpo} vazio="coloque ações aqui" />
       </div>
     )
   }
 
   return (
     <li
-      className={`caixa caixa-${no.tipo} ${sobre ? 'drop-antes' : ''}`}
+      className={`caixa caixa-${no.tipo} ${ctx.refAtiva === no.id ? 'executing' : ''} ${
+        sobre ? 'drop-antes' : ''
+      }`}
       data-no-id={no.id}
       data-tipo-caixa={no.tipo}
     >
@@ -433,6 +534,9 @@ export function Programador({
   refAtiva,
   alvo,
   arrastando,
+  rotinas,
+  permiteSenao,
+  valores,
 }: {
   nos: NoPrograma[]
   acoes: AcoesProgramador
@@ -440,15 +544,18 @@ export function Programador({
   refAtiva: string | null
   alvo: Alvo
   arrastando: Arrastando
+  rotinas: Rotina[]
+  permiteSenao: boolean
+  valores: Valor[]
 }) {
-  const ctx: ContextoProgramador = { acoes, desabilitado, refAtiva, alvo }
+  const ctx: ContextoProgramador = { acoes, desabilitado, refAtiva, alvo, rotinas, permiteSenao, valores }
   return (
     <div className={`programador-arvore ${arrastando ? `arrastando-${arrastando}` : ''}`}>
       <ListaCorpo
         ctx={ctx}
         listaId={LISTA_RAIZ}
         nos={nos}
-        vazio="Arraste blocos para cá (ou clique neles na paleta) para montar a sequência."
+        vazio="Seus blocos aparecem aqui."
       />
     </div>
   )

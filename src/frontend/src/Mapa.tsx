@@ -1,3 +1,4 @@
+import { rotuloItem } from './programa'
 import type { Bloco, Casa, Direcao, Fase, Personagem, Posicao, Tentativa } from './tipos'
 
 export interface RepresentacaoCasa {
@@ -118,8 +119,8 @@ export function obterRepresentacaoCasa(
       chaveVisual: 'jogador',
       classeCss: 'cell-active cell-type-jogador',
       icone: 'P',
-      rotulo: 'Player',
-      legenda: 'Casa do Jogador',
+      rotulo: 'Você',
+      legenda: '',
     }
   }
 
@@ -129,7 +130,7 @@ export function obterRepresentacaoCasa(
       classeCss: 'cell-checkpoint cell-type-marco',
       icone: 'X',
       rotulo: 'X',
-      legenda: 'Marco (X)',
+      legenda: '',
     }
   }
 
@@ -140,7 +141,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-goal cell-type-destino',
         icone: '⚑',
         rotulo: 'Destino',
-        legenda: 'Objetivo',
+        legenda: '',
       }
 
     case 'parede':
@@ -149,7 +150,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-wall cell-type-parede',
         icone: '█',
         rotulo: 'Parede',
-        legenda: 'Parede / Muro',
+        legenda: '',
       }
 
     case 'portao': {
@@ -159,7 +160,7 @@ export function obterRepresentacaoCasa(
         classeCss: `cell-gate cell-type-portao ${aberto ? 'gate-open' : 'gate-closed'}`,
         icone: aberto ? '∏' : '╬',
         rotulo: aberto ? 'Portão aberto' : 'Portão fechado',
-        legenda: 'Portão',
+        legenda: '',
         detalhe: aberto ? 'Passagem livre' : 'Bloqueado',
       }
     }
@@ -170,7 +171,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-enemy cell-type-inimigo',
         icone: '☠',
         rotulo: 'Inimigo',
-        legenda: casa.resistencia ? `Guardião (Res. ${casa.resistencia})` : 'Guarda / Inimigo',
+        legenda: casa.resistencia ? `Força ${casa.resistencia}` : '',
       }
 
     case 'bau':
@@ -179,8 +180,8 @@ export function obterRepresentacaoCasa(
         chaveVisual: 'bau',
         classeCss: 'cell-chest cell-type-bau',
         icone: '❖',
-        rotulo: casa.conteudo ? `Baú (${casa.conteudo})` : 'Baú',
-        legenda: 'Baú / Item',
+        rotulo: casa.conteudo ? `Baú (${rotuloItem(casa.conteudo)})` : 'Baú',
+        legenda: '',
         detalhe: casa.conteudo,
       }
 
@@ -190,7 +191,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-door cell-type-porta',
         icone: '⛩',
         rotulo: 'Porta',
-        legenda: casa.resistencia ? `Porta lacrada (Res. ${casa.resistencia})` : 'Porta lacrada',
+        legenda: casa.resistencia ? `Força ${casa.resistencia}` : '',
       }
 
     case 'espinhos':
@@ -199,7 +200,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-spikes cell-type-espinhos',
         icone: '▲▲',
         rotulo: 'Espinhos',
-        legenda: casa.dano ? `Espinhos (-${casa.dano} vida)` : 'Espinhos',
+        legenda: casa.dano ? `−${casa.dano} vida` : '',
       }
 
     case 'armadilha':
@@ -208,7 +209,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-trap cell-type-armadilha',
         icone: '⊗',
         rotulo: 'Armadilha',
-        legenda: casa.dano ? `Armadilha (-${casa.dano} vida)` : 'Armadilha',
+        legenda: casa.dano ? `−${casa.dano} vida` : '',
       }
 
     case 'vazio':
@@ -218,7 +219,7 @@ export function obterRepresentacaoCasa(
         classeCss: 'cell-empty cell-type-vazio',
         icone: opcoes.ehInicio ? '◎' : '·',
         rotulo: opcoes.ehInicio ? 'Início' : '',
-        legenda: opcoes.ehInicio ? 'Posição Inicial' : 'Caminho',
+        legenda: '',
       }
   }
 }
@@ -250,11 +251,13 @@ export function TabuleiroMapa({
       data-neblina={neblinaAtiva ? 'ativa' : 'inativa'}
     >
       <div
-        className="map-grid"
+        className={`map-grid ${tentativa.largura > 7 ? 'map-grid-compacto' : ''}`}
         data-largura={tentativa.largura}
         data-altura={tentativa.altura}
         style={{
-          gridTemplateColumns: `repeat(${tentativa.largura}, minmax(108px, 150px))`,
+          gridTemplateColumns: `repeat(${tentativa.largura}, minmax(${
+            tentativa.largura > 7 ? 0 : tentativa.largura > 5 ? 84 : 108
+          }px, 150px))`,
           gridTemplateRows: `repeat(${tentativa.altura}, minmax(108px, auto))`,
         }}
       >
@@ -280,9 +283,6 @@ export function TabuleiroMapa({
                 data-tipo-visual="neblina"
                 aria-label={`Casa (${x}, ${y}) encoberta pela neblina`}
               >
-                <span className="cell-coord">
-                  ({x}, {y})
-                </span>
                 <div className="cell-center">
                   <div className="fog-cloud" title="Encoberto pela neblina">
                     <span className="fog-icon" aria-hidden="true">
@@ -291,7 +291,7 @@ export function TabuleiroMapa({
                     <span className="fog-label">Neblina</span>
                   </div>
                 </div>
-                <span className="cell-caption">Encoberto</span>
+                
               </div>
             )
           }
@@ -305,9 +305,6 @@ export function TabuleiroMapa({
               data-coord={`${x},${y}`}
               data-tipo-visual={rep.chaveVisual}
             >
-              <span className="cell-coord">
-                casa {idx + 1} ({x},{y})
-              </span>
 
               <div className="cell-center">
                 {temJogador ? (
@@ -331,7 +328,7 @@ export function TabuleiroMapa({
                       )}
                     </div>
                     <span className="player-tag">
-                      Player {mostrarOlhar ? iconeOlhar(personagem.olhar) : ''}
+                      Você {mostrarOlhar ? iconeOlhar(personagem.olhar) : ''}
                     </span>
                   </div>
                 ) : (
@@ -421,7 +418,7 @@ export function TabuleiroMapa({
                 )}
               </div>
 
-              <span className="cell-caption">{rep.legenda}</span>
+              {rep.legenda && <span className="cell-caption">{rep.legenda}</span>}
             </div>
           )
         })}

@@ -1547,3 +1547,193 @@
   align-items: center;
   gap: 1rem;
 }
+
+/* ==========================================================================
+   FASES 4 A 12: operadores, rotinas, painel do personagem e talento
+   ========================================================================== */
+.pergunta {
+  flex-wrap: wrap;
+}
+
+.operador {
+  margin: 0 0.3rem;
+  font-weight: 800;
+  color: var(--accent-amber);
+}
+
+.folhas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.6rem 0.9rem 0;
+}
+
+.folha-aba {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.folha-aba.ativa {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+.folha-rotina {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.9rem 0;
+  font-size: 0.82rem;
+}
+
+.folha-rotina input {
+  width: 9rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--text-main);
+}
+
+.painel-personagem {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+}
+
+.painel-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+
+.medalhao {
+  color: var(--accent-amber);
+}
+
+.alforje {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alforje li {
+  display: grid;
+  justify-items: center;
+  padding: 0.25rem;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.alforje li.ocupado {
+  border: 1px solid var(--accent-amber);
+  color: var(--text-main);
+}
+
+.map-grid-compacto .cell-coord,
+.map-grid-compacto .cell-caption,
+.map-grid-compacto .fog-label {
+  display: none;
+}
+
+.talento-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(5, 8, 16, 0.8);
+}
+
+.talento-dialogo {
+  width: min(560px, 100%);
+  padding: 1.5rem;
+  border: 1px solid var(--accent-amber);
+  border-radius: 16px;
+  background: var(--bg-panel);
+}
+
+.talento-dialogo h2 {
+  margin: 0;
+}
+
+.talento-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.talento-opcoes button {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  padding: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+.talento-opcoes button:hover,
+.talento-opcoes button:focus-visible {
+  border-color: var(--accent-amber);
+}
+
+.pergunta {
+  border-radius: 10px;
+}
+
+/* A paleta cresce a cada fase: o mapa não estica junto com ela. */
+.center-stage {
+  align-self: start;
+}
+
+.map-grid-compacto {
+  width: 100%;
+}
+
+.map-grid-compacto .map-cell {
+  min-width: 0;
+  padding: 0.3rem 0.1rem;
+}
+
+.map-grid-compacto .tile-badge {
+  padding: 0.2rem;
+}
+
+.map-grid-compacto .tile-label,
+.map-grid-compacto .goal-text,
+.map-grid-compacto .player-tag {
+  padding: 0;
+  font-size: 0.6rem;
+}
+
+.seletor-pergunta {
+  max-width: 11rem;
+  padding: 0.15rem 0.3rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font: inherit;
+}
+
+.caixa.executing {
+  box-shadow: 0 0 0 2px var(--accent-amber);
+}

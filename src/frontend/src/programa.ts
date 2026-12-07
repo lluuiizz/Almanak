@@ -1,4 +1,4 @@
-import type { Bloco, Condicao, Instrucao, TipoCaixa } from './tipos'
+import type { Bloco, Caminho, Condicao, Instrucao, TipoCaixa, Valor } from './tipos'
 
 /* ==========================================================================
  * Árvore editável do Programador de ações.
@@ -45,13 +45,27 @@ export interface NoRepetir {
   corpo: NoPrograma[]
 }
 
-export type NoPrograma = NoAcao | NoSe | NoEnquanto | NoRepetir
+export interface NoChamar {
+  id: string
+  tipo: 'chamar'
+  rotinaId: string
+}
+
+export type NoPrograma = NoAcao | NoSe | NoEnquanto | NoRepetir | NoChamar
+
+/** Uma rotina é uma segunda folha do programador, com nome. */
+export interface Rotina {
+  id: string
+  nome: string
+  corpo: NoPrograma[]
+}
 
 /** O que pode ser arrastado da paleta. */
 export type ItemPaleta =
   | { categoria: 'acao'; bloco: Bloco }
   | { categoria: 'caixa'; caixa: TipoCaixa }
   | { categoria: 'condicao'; condicao: Condicao }
+  | { categoria: 'chamar'; rotinaId: string }
 
 /** Onde algo pode ser encaixado. */
 export type Encaixe = 'corpo' | 'pergunta'
@@ -93,18 +107,22 @@ export function criarNo(item: ItemPaleta): NoPrograma {
     return { id: novoId('acao'), tipo: 'acao', bloco: { ...item.bloco } }
   }
   if (item.categoria === 'caixa') {
-    if (item.caixa === 'se') {
+    if (item.caixa === 'rotina') throw new Error('Uma rotina é uma folha, não um bloco.')
+    if (item.caixa === 'se' || item.caixa === 'senao') {
       return {
         id: novoId('se'),
         tipo: 'se',
         ramos: [{ id: novoId('ramo'), condicao: null, corpo: [] }],
-        senao: null,
+        senao: item.caixa === 'senao' ? [] : null,
       }
     }
     if (item.caixa === 'enquanto') {
       return { id: novoId('enquanto'), tipo: 'enquanto', condicao: null, corpo: [] }
     }
     return { id: novoId('repetir'), tipo: 'repetir', vezes: 2, corpo: [] }
+  }
+  if (item.categoria === 'chamar') {
+    return { id: novoId('chamar'), tipo: 'chamar', rotinaId: item.rotinaId }
   }
   throw new Error('Sensores e comparações só encaixam na pergunta de uma caixa.')
 }
@@ -127,6 +145,7 @@ function mapearFilhos(
 ): NoPrograma {
   switch (no.tipo) {
     case 'acao':
+    case 'chamar':
       return no
     case 'se':
       return {
@@ -158,6 +177,7 @@ export function encontrarNo(nos: NoPrograma[], id: string): NoPrograma | null {
 function listasFilhas(no: NoPrograma): NoPrograma[][] {
   switch (no.tipo) {
     case 'acao':
+    case 'chamar':
       return []
     case 'se':
       return [...no.ramos.map((r) => r.corpo), ...(no.senao ? [no.senao] : [])]
@@ -248,25 +268,102 @@ export function deslocarNo(nos: NoPrograma[], id: string, delta: -1 | 1): NoProg
   })
 }
 
+function substituirNaExpressao(
+  atual: Condicao | null,
+  caminho: string[],
+  nova: Condicao | null,
+): Condicao | null {
+  if (caminho.length === 0) return nova
+  const [lado, ...resto] = caminho
+  if (atual?.tipo === 'nao' && lado === 'operando') {
+    return { ...atual, operando: substituirNaExpressao(atual.operando, resto, nova) }
+  }
+  if ((atual?.tipo === 'e' || atual?.tipo === 'ou') && (lado === 'esquerda' || lado === 'direita')) {
+    return { ...atual, [lado]: substituirNaExpressao(atual[lado], resto, nova) }
+  }
+  return atual
+}
+
 /**
- * Encaixa (ou retira, com `null`) um sensor/comparação numa pergunta.
- * `perguntaId` é o id de um ramo de `se` ou o id de um `enquanto`.
+ * Encaixa (ou retira, com `null`) um sensor, comparação ou operador numa pergunta.
+ * `perguntaId` é o id de um ramo de `se` ou de um `enquanto`, seguido, para os
+ * encaixes dentro de operadores, do caminho: `id/esquerda`, `id/direita/operando`…
  */
 export function definirCondicao(
   nos: NoPrograma[],
   perguntaId: string,
   condicao: Condicao | null,
 ): NoPrograma[] {
+  const [id, ...caminho] = perguntaId.split('/')
   return mapearNos(nos, (no) => {
-    if (no.tipo === 'enquanto' && no.id === perguntaId) return { ...no, condicao }
-    if (no.tipo === 'se' && no.ramos.some((r) => r.id === perguntaId)) {
+    if (no.tipo === 'enquanto' && no.id === id) {
+      return { ...no, condicao: substituirNaExpressao(no.condicao, caminho, condicao) }
+    }
+    if (no.tipo === 'se' && no.ramos.some((r) => r.id === id)) {
       return {
         ...no,
-        ramos: no.ramos.map((r) => (r.id === perguntaId ? { ...r, condicao } : r)),
+        ramos: no.ramos.map((r) =>
+          r.id === id
+            ? { ...r, condicao: substituirNaExpressao(r.condicao, caminho, condicao) }
+            : r,
+        ),
       }
     }
     return no
   })
+}
+
+/** Ids dos encaixes ainda vazios de uma expressão, da esquerda para a direita. */
+function encaixesVazios(condicao: Condicao | null, id: string): string[] {
+  if (condicao === null) return [id]
+  if (condicao.tipo === 'nao') return encaixesVazios(condicao.operando, `${id}/operando`)
+  if (condicao.tipo === 'e' || condicao.tipo === 'ou') {
+    return [
+      ...encaixesVazios(condicao.esquerda, `${id}/esquerda`),
+      ...encaixesVazios(condicao.direita, `${id}/direita`),
+    ]
+  }
+  return []
+}
+
+/** Próximo encaixe vazio na mesma pergunta, para o jogador seguir clicando na paleta. */
+export function proximoEncaixeVazio(nos: NoPrograma[], perguntaId: string): string | null {
+  const [id] = perguntaId.split('/')
+  return listarEncaixesVazios(nos).find((vazio) => vazio.split('/')[0] === id) ?? null
+}
+
+function listarEncaixesVazios(nos: NoPrograma[]): string[] {
+  const vazios: string[] = []
+  mapearNos(nos, (no) => {
+    if (no.tipo === 'enquanto') vazios.push(...encaixesVazios(no.condicao, no.id))
+    if (no.tipo === 'se') no.ramos.forEach((r) => vazios.push(...encaixesVazios(r.condicao, r.id)))
+    return no
+  })
+  return vazios
+}
+
+export function removerChamadas(nos: NoPrograma[], rotinaId: string): NoPrograma[] {
+  return mapearListas(nos, LISTA_RAIZ, (lista) =>
+    lista.filter((no) => !(no.tipo === 'chamar' && no.rotinaId === rotinaId)),
+  )
+}
+
+/** Motivo pelo qual as rotinas impedem o Play, ou `null`. */
+export function problemaNasRotinas(rotinas: Rotina[]): string | null {
+  const nomes = rotinas.map((r) => r.nome.trim())
+  if (nomes.some((nome) => nome === '')) return 'Dê um nome a cada rotina para habilitar o Play.'
+  if (new Set(nomes).size !== nomes.length) return 'Duas rotinas não podem ter o mesmo nome.'
+  return null
+}
+
+/** Programa completo enviado no Play: as definições de rotina e a folha principal. */
+export function montarPrograma(principal: NoPrograma[], rotinas: Rotina[]): Instrucao[] {
+  return [
+    ...rotinas.map(
+      (r): Instrucao => ({ tipo: 'rotina', nome: r.nome.trim(), corpo: paraArvore(r.corpo, rotinas) }),
+    ),
+    ...paraArvore(principal, rotinas),
+  ]
 }
 
 export function adicionarSenaoSe(nos: NoPrograma[], seId: string): NoPrograma[] {
@@ -300,27 +397,74 @@ export function definirVezes(nos: NoPrograma[], id: string, vezes: number): NoPr
 /* ---------------------------- leitura / envio ----------------------------- */
 
 /**
- * Converte a árvore editável na árvore enviada no Play, preservando o
- * aninhamento. Cada ação leva `ref` com o id do nó para o cliente destacar o
- * bloco em execução; o servidor pode ignorá-lo.
+ * Converte a árvore editável na árvore enviada no Play, na forma que o servidor
+ * valida (`pergunta`, `entao`, `senaoSe`, `senao`, `corpo`).
  */
-export function paraArvore(nos: NoPrograma[]): Instrucao[] {
+export function paraArvore(nos: NoPrograma[], rotinas: Rotina[] = []): Instrucao[] {
   return nos.map((no): Instrucao => {
     switch (no.tipo) {
       case 'acao':
-        return { ...no.bloco, ref: no.id }
-      case 'se':
+        return { ...no.bloco }
+      case 'chamar':
+        return { tipo: 'chamar', nome: rotinas.find((r) => r.id === no.rotinaId)?.nome.trim() ?? '' }
+      case 'se': {
+        const [entao, ...senaoSe] = no.ramos.map((r) => ({
+          pergunta: r.condicao,
+          entao: paraArvore(r.corpo, rotinas),
+        }))
         return {
           tipo: 'se',
-          ramos: no.ramos.map((r) => ({ condicao: r.condicao, corpo: paraArvore(r.corpo) })),
-          senao: no.senao === null ? null : paraArvore(no.senao),
+          ...entao,
+          ...(senaoSe.length > 0 ? { senaoSe } : {}),
+          ...(no.senao === null ? {} : { senao: paraArvore(no.senao, rotinas) }),
         }
+      }
       case 'enquanto':
-        return { tipo: 'enquanto', condicao: no.condicao, corpo: paraArvore(no.corpo) }
+        return { tipo: 'enquanto', pergunta: no.condicao, corpo: paraArvore(no.corpo, rotinas) }
       case 'repetir':
-        return { tipo: 'repetir', vezes: no.vezes, corpo: paraArvore(no.corpo) }
+        return { tipo: 'repetir', vezes: no.vezes, corpo: paraArvore(no.corpo, rotinas) }
     }
   })
+}
+
+/**
+ * Bloco da folha que gerou um evento do servidor. O `caminho` aponta para a
+ * árvore de `montarPrograma`, em que as rotinas vêm antes da folha principal.
+ */
+export function localizarCaminho(
+  principal: NoPrograma[],
+  rotinas: Rotina[],
+  caminho: Caminho,
+): { folha: string | null; id: string } | null {
+  const [primeiro, ...resto] = caminho
+  if (typeof primeiro !== 'number') return null
+  const rotina = rotinas[primeiro]
+  let passos = resto
+  let lista: NoPrograma[] | null = principal
+  if (rotina) {
+    // [índice da rotina, 'corpo', índice do bloco, …]
+    lista = rotina.corpo
+    passos = resto.slice(1)
+  } else {
+    passos = [primeiro - rotinas.length, ...resto]
+  }
+
+  let no: NoPrograma | undefined
+  while (passos.length > 0) {
+    const [indice, ...seguintes]: Caminho = passos
+    no = lista?.[Number(indice)]
+    if (!no || seguintes.length === 0) break
+    if (no.tipo === 'se' && seguintes[0] === 'senaoSe') {
+      lista = no.ramos[Number(seguintes[1]) + 1]?.corpo ?? null
+      passos = seguintes.slice(3)
+    } else {
+      if (no.tipo === 'se') lista = seguintes[0] === 'senao' ? no.senao : no.ramos[0].corpo
+      else lista = 'corpo' in no ? no.corpo : null
+      passos = seguintes.slice(1)
+    }
+    no = undefined
+  }
+  return no ? { folha: rotina?.id ?? null, id: no.id } : null
 }
 
 export function contarBlocos(nos: NoPrograma[]): number {
@@ -329,13 +473,7 @@ export function contarBlocos(nos: NoPrograma[]): number {
 
 /** Perguntas ainda vazias. O Play fica bloqueado enquanto houver alguma. */
 export function perguntasVazias(nos: NoPrograma[]): number {
-  let vazias = 0
-  mapearNos(nos, (no) => {
-    if (no.tipo === 'enquanto' && no.condicao === null) vazias += 1
-    if (no.tipo === 'se') vazias += no.ramos.filter((r) => r.condicao === null).length
-    return no
-  })
-  return vazias
+  return listarEncaixesVazios(nos).length
 }
 
 /* ------------------------------- rótulos ---------------------------------- */
@@ -344,22 +482,44 @@ const ROTULO_SENSOR: Record<string, string> = {
   parede_frente: 'existe parede à frente?',
   inimigo_frente: 'existe inimigo à frente?',
   item_aqui: 'existe item aqui?',
-  cheguei_destino: 'cheguei ao destino?',
+  destino: 'cheguei ao destino?',
+  armadilha_frente: 'existe armadilha à frente?',
+  passagem_esquerda: 'existe passagem à esquerda?',
 }
 
-export function rotuloCondicao(condicao: Condicao): string {
+const ROTULO_VALOR: Record<string, string> = { resistencia_porta: 'resistência da porta' }
+
+export function rotuloItem(item: string): string {
+  return item === 'pocao' ? 'poção' : item
+}
+
+export function rotuloValor(valor: Valor): string {
+  if (valor.tipo === 'numero') return String(valor.valor)
+  if (valor.tipo === 'valor') return ROTULO_VALOR[valor.nome] ?? valor.nome
+  return `${rotuloValor(valor.esquerda)} + ${rotuloValor(valor.direita)}`
+}
+
+export function rotuloCondicao(condicao: Condicao | null): string {
+  if (condicao === null) return '…'
   switch (condicao.tipo) {
     case 'sensor':
-      return ROTULO_SENSOR[condicao.sensor] ?? condicao.sensor
+      return ROTULO_SENSOR[condicao.nome] ?? condicao.nome
     case 'nao':
-      return `não ${rotuloCondicao(condicao.condicao)}`
+      return `não ${rotuloCondicao(condicao.operando)}`
+    case 'e':
+    case 'ou':
+      return `${rotuloCondicao(condicao.esquerda)} ${condicao.tipo} ${rotuloCondicao(condicao.direita)}`
     case 'comparacao':
-      return `${condicao.esquerda} ${condicao.operador} ${condicao.direita}`
+      return `${rotuloValor(condicao.esquerda)} ${condicao.operador} ${rotuloValor(condicao.direita)}`
+    case 'alforje_contem':
+      return `algum item do alforje é ${rotuloItem(condicao.item)}?`
   }
 }
 
 export function rotuloCaixa(caixa: TipoCaixa): string {
-  if (caixa === 'se') return 'se … então … senão'
+  if (caixa === 'se') return 'se … então'
+  if (caixa === 'senao') return 'se … então … senão'
+  if (caixa === 'rotina') return 'definir rotina'
   if (caixa === 'enquanto') return 'enquanto …'
   return 'repetir N vezes'
 }

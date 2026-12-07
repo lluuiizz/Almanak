@@ -5,12 +5,15 @@ import {
   abrirTentativaNaApi,
   buscarFaseNaApi,
   buscarProgressoDoJogador,
+  escolherTalentoNaApi,
   executarTentativaNaApi,
   fasePodeSerJogada,
   itensDaPaletaDeBlocosLiberados,
   listarFasesDaApi,
 } from './apiFases'
-import { iconeBloco, mensagemVeredito, rotuloBloco } from './dadosFase1'
+import { faseTemSorteio, iconeBloco, mensagemVeredito, rotuloBloco } from './dadosFase1'
+import { EscolhaTalento, PainelPersonagem } from './PainelPersonagem'
+import { nomeDoTalento } from './talentos'
 import { TabuleiroMapa, faseMostraOlhar, tentativaTemNeblina } from './Mapa'
 import {
   LISTA_RAIZ,
@@ -23,16 +26,22 @@ import {
   definirVezes,
   deslocarNo,
   inserirNo,
+  localizarCaminho,
+  montarPrograma,
   moverNo,
-  paraArvore,
+  novoId,
   perguntasVazias,
   podeEncaixar,
+  problemaNasRotinas,
+  proximoEncaixeVazio,
+  removerChamadas,
   removerNo,
   removerRamo,
   rotuloCaixa,
   rotuloCondicao,
   type ItemPaleta,
   type NoPrograma,
+  type Rotina,
 } from './programa'
 import {
   MIME_CONDICAO,
@@ -45,19 +54,33 @@ import {
   type Arrastando,
   type Destino,
 } from './Programador'
-import type { Fase, FaseResumo, Personagem, Resultado, Tentativa } from './tipos'
+import { casasDepoisDoEvento, casasVisiveis } from './reproducao'
+import type { Casa, Fase, FaseResumo, Personagem, Resultado, Tentativa } from './tipos'
 
 type AbaAtiva = 'jogo' | 'trilha'
 
 const PASSO_ANIMACAO_MS = 520
+/** Perguntas, voltas de laço e chamadas não gastam passo: passam mais rápido. */
+const DECISAO_ANIMACAO_MS = 200
 const ALVO_RAIZ: Alvo = { encaixe: 'corpo', listaId: LISTA_RAIZ }
 
-function itensDaPaleta(fase: Fase): ItemPaleta[] {
-  return itensDaPaletaDeBlocosLiberados(
+function itensDaPaleta(fase: Fase, rotinas: Rotina[], talento: string | null): ItemPaleta[] {
+  const itens = itensDaPaletaDeBlocosLiberados(
     fase.blocosLiberados,
     fase.caixasLiberadas ?? [],
     fase.condicoesLiberadas ?? [],
   )
+  return [
+    // O sensor de armadilha só existe para quem escolheu Olhar atento.
+    ...itens.filter(
+      (item) =>
+        talento === 'olhar_atento' ||
+        item.categoria !== 'condicao' ||
+        item.condicao.tipo !== 'sensor' ||
+        item.condicao.nome !== 'armadilha_frente',
+    ),
+    ...rotinas.map((rotina): ItemPaleta => ({ categoria: 'chamar', rotinaId: rotina.id })),
+  ]
 }
 
 function App() {
@@ -69,6 +92,11 @@ function App() {
   const [sementeAtual, setSementeAtual] = useState<number>(1)
   const [tentativaAberta, setTentativaAberta] = useState<Tentativa | null>(null)
   const [arvore, setArvore] = useState<NoPrograma[]>([])
+  const [rotinas, setRotinas] = useState<Rotina[]>([])
+  /** Folha aberta no programador: o id de uma rotina ou `null` para a principal. */
+  const [folha, setFolha] = useState<string | null>(null)
+  const [casasAtuais, setCasasAtuais] = useState<Casa[] | null>(null)
+  const [erroTalento, setErroTalento] = useState<string | null>(null)
   const [alvo, setAlvo] = useState<Alvo>(ALVO_RAIZ)
   const [arrastando, setArrastando] = useState<Arrastando>(null)
   const [avisoEncaixe, setAvisoEncaixe] = useState<string | null>(null)
@@ -84,11 +112,24 @@ function App() {
   const neblinaAtiva = tentativaAberta
     ? tentativaTemNeblina(tentativaAberta.faseId, tentativaAberta.temNeblina)
     : false
-  const temSorteioNaFase = faseAtual?.id === 'fase-4' || faseAtual?.id === 'fase-5'
-  const totalBlocos = contarBlocos(arvore)
-  const vazias = perguntasVazias(arvore)
-  const podeExecutar = Boolean(tentativaAberta) && !executando && totalBlocos > 0 && vazias === 0
-  const paleta = faseAtual ? itensDaPaleta(faseAtual) : []
+  const temSorteioNaFase = faseAtual ? faseTemSorteio(faseAtual.id) : false
+  const portaoSorteado = tentativaAberta?.casas.find((c) => c.tipo === 'portao')
+  const rotinaAberta = rotinas.find((rotina) => rotina.id === folha) ?? null
+  const nosDaFolha = rotinaAberta ? rotinaAberta.corpo : arvore
+  const folhas = [arvore, ...rotinas.map((rotina) => rotina.corpo)]
+  const totalBlocos = folhas.reduce((total, nos) => total + contarBlocos(nos), 0)
+  const vazias = folhas.reduce((total, nos) => total + perguntasVazias(nos), 0)
+  const problemaRotinas = problemaNasRotinas(rotinas)
+  const podeExecutar =
+    Boolean(tentativaAberta) &&
+    !executando &&
+    arvore.length > 0 &&
+    vazias === 0 &&
+    problemaRotinas === null
+  const paleta = faseAtual ? itensDaPaleta(faseAtual, rotinas, talento) : []
+  const permiteSenao = faseAtual?.caixasLiberadas?.includes('senao') ?? false
+  const deveEscolherTalento =
+    fasesConcluidas.includes('fase-9') && talento === null && !executando && !carregando
 
   const abrirFaseDaApi = useCallback(async (faseId: string, limparBlocos: boolean = true) => {
     setCarregando(true)
@@ -99,8 +140,11 @@ function App() {
       setFaseAtual(faseCarregada)
       setSementeAtual(novaTentativa.semente)
       setTentativaAberta(novaTentativa)
+      setCasasAtuais(null)
       if (limparBlocos) {
         setArvore([])
+        setRotinas([])
+        setFolha(null)
         setAlvo(ALVO_RAIZ)
       }
       setUltimoResultado(null)
@@ -168,13 +212,16 @@ function App() {
     if (executando || !faseAlvo) return
     setErroApi(null)
     try {
-      const blocosAtuais = limparBlocos ? [] : paraArvore(arvore)
+      const blocosAtuais = limparBlocos ? [] : montarPrograma(arvore, rotinas)
       const novaTentativa = await abrirTentativaNaApi(faseAlvo, novaSemente, blocosAtuais)
       setFaseAtual(faseAlvo)
       setSementeAtual(novaTentativa.semente)
       setTentativaAberta(novaTentativa)
+      setCasasAtuais(null)
       if (limparBlocos) {
         setArvore([])
+        setRotinas([])
+        setFolha(null)
         setAlvo(ALVO_RAIZ)
       }
       setUltimoResultado(null)
@@ -205,22 +252,82 @@ function App() {
 
   function alterarArvore(f: (atual: NoPrograma[]) => NoPrograma[]) {
     if (executando) return
-    setArvore(f)
+    if (rotinaAberta) {
+      setRotinas((atuais) =>
+        atuais.map((r) => (r.id === rotinaAberta.id ? { ...r, corpo: f(r.corpo) } : r)),
+      )
+    } else {
+      setArvore(f)
+    }
     setAvisoEncaixe(null)
+  }
+
+  function abrirFolha(id: string | null) {
+    if (executando) return
+    setFolha(id)
+    setAlvo(ALVO_RAIZ)
+    setAvisoEncaixe(null)
+  }
+
+  function definirRotina() {
+    if (executando) return
+    let numero = rotinas.length + 1
+    while (rotinas.some((r) => r.nome.trim() === `rotina ${numero}`)) numero += 1
+    const nova: Rotina = { id: novoId('rotina'), nome: `rotina ${numero}`, corpo: [] }
+    setRotinas((atuais) => [...atuais, nova])
+    abrirFolha(nova.id)
+  }
+
+  function renomearRotina(id: string, nome: string) {
+    setRotinas((atuais) => atuais.map((r) => (r.id === id ? { ...r, nome } : r)))
+  }
+
+  /** Remove a rotina e todos os blocos que a chamam. */
+  function removerRotina(id: string) {
+    if (executando) return
+    setArvore((atual) => removerChamadas(atual, id))
+    setRotinas((atuais) =>
+      atuais
+        .filter((r) => r.id !== id)
+        .map((r) => ({ ...r, corpo: removerChamadas(r.corpo, id) })),
+    )
+    abrirFolha(null)
+  }
+
+  async function escolherTalento(escolhido: string) {
+    setErroTalento(null)
+    try {
+      const progresso = await escolherTalentoNaApi(escolhido)
+      setTalento(progresso.talento)
+      // A tentativa aberta foi criada sem o talento; abre outra, com ele valendo.
+      await abrirNovaTentativa()
+    } catch (erro) {
+      setErroTalento(erro instanceof Error ? erro.message : 'Não foi possível gravar o talento.')
+    }
   }
 
   /** Encaixa um item da paleta num destino, respeitando pergunta × corpo. */
   function encaixarItem(item: ItemPaleta, destino: Destino) {
+    if (item.categoria === 'caixa' && item.caixa === 'rotina') {
+      definirRotina()
+      return
+    }
     if (!podeEncaixar(item.categoria, destino.encaixe)) {
       setAvisoEncaixe(
         item.categoria === 'condicao'
-          ? 'Sensores e comparações encaixam só na pergunta de uma caixa (se, senão se, enquanto).'
-          : 'Ações e caixas encaixam só no corpo. A pergunta recebe apenas um sensor ou uma comparação.',
+          ? 'Este bloco é uma pergunta. Coloque um "se" ou "enquanto" e encaixe a pergunta nele.'
+          : 'Este espaço é para uma pergunta (bloco laranja). Clique em outro espaço para colocar ações.',
       )
       return
     }
     if (item.categoria === 'condicao' && destino.encaixe === 'pergunta') {
       alterarArvore((atual) => definirCondicao(atual, destino.perguntaId, item.condicao))
+      // Um operador abre encaixes novos: o próximo vazio da mesma pergunta vira o alvo.
+      const proximo = proximoEncaixeVazio(
+        definirCondicao(nosDaFolha, destino.perguntaId, item.condicao),
+        destino.perguntaId,
+      )
+      if (proximo) setAlvo({ encaixe: 'pergunta', perguntaId: proximo })
       return
     }
     if (destino.encaixe === 'corpo') {
@@ -273,7 +380,12 @@ function App() {
       setAlvo(ALVO_RAIZ)
     },
     deslocar: (id, delta) => alterarArvore((atual) => deslocarNo(atual, id, delta)),
-    retirarCondicao: (perguntaId) => alterarArvore((atual) => definirCondicao(atual, perguntaId, null)),
+    retirarCondicao: (perguntaId) => {
+      alterarArvore((atual) => definirCondicao(atual, perguntaId, null))
+      setAlvo({ encaixe: 'pergunta', perguntaId })
+    },
+    trocarCondicao: (perguntaId, condicao) =>
+      alterarArvore((atual) => definirCondicao(atual, perguntaId, condicao)),
     adicionarSenaoSe: (seId) => alterarArvore((atual) => adicionarSenaoSe(atual, seId)),
     removerRamo: (seId, ramoId) => {
       alterarArvore((atual) => removerRamo(atual, seId, ramoId))
@@ -301,7 +413,7 @@ function App() {
 
   function limparProgramador() {
     if (executando) return
-    setArvore([])
+    alterarArvore(() => [])
     setAlvo(ALVO_RAIZ)
     setAvisoEncaixe(null)
     setUltimoResultado(null)
@@ -311,6 +423,7 @@ function App() {
 
   function resetarPosicaoPersonagem() {
     if (!tentativaAberta) return
+    setCasasAtuais(null)
     setPersonagem({
       ...tentativaAberta.inicio,
       posicao: { ...tentativaAberta.inicio.posicao },
@@ -329,21 +442,41 @@ function App() {
 
     try {
       // A árvore enviada preserva o aninhamento de se / enquanto / repetir.
-      const resultado = await executarTentativaNaApi(tentativaAberta, paraArvore(arvore))
+      const resultado = await executarTentativaNaApi(
+        tentativaAberta,
+        montarPrograma(arvore, rotinas),
+      )
 
       // Pausa inicial para o jogador ver o personagem na casa P antes do passo 1
       await new Promise((resolve) => setTimeout(resolve, 260))
 
+      let casas = tentativaAberta.casas
+      let antes = tentativaAberta.inicio
       for (const ev of resultado.eventos) {
-        setRefAtiva(ev.bloco.ref ?? null)
+        const local = ev.caminho ? localizarCaminho(arvore, rotinas, ev.caminho) : null
+        setRefAtiva(local?.id ?? null)
+        // Mostra a folha do bloco que está executando.
+        if (local) setFolha(local.folha)
+        casas = casasDepoisDoEvento({ ...tentativaAberta, casas }, antes, ev, talento)
+        antes = ev.personagem
+        setCasasAtuais(casas)
         setPersonagem({
           ...ev.personagem,
           posicao: { ...ev.personagem.posicao },
           alforje: [...ev.personagem.alforje],
         })
-        await new Promise((resolve) => setTimeout(resolve, PASSO_ANIMACAO_MS))
+        await new Promise((resolve) => 
+          setTimeout(
+            resolve,
+            (ev.tipo ?? 'acao') === 'acao' ? PASSO_ANIMACAO_MS : DECISAO_ANIMACAO_MS,
+          ),
+        )
       }
 
+      if (resultado.veredito !== 'vitoria' && resultado.veredito !== 'sem_vitoria') {
+        setCasasAtuais(null)
+      }
+      setAlvo(ALVO_RAIZ)
       // Na falha, o motor devolve o personagem ao início e preserva o programa
       setPersonagem({
         ...resultado.personagem,
@@ -388,7 +521,7 @@ function App() {
     )
 
   const feedback = ultimoResultado
-    ? mensagemVeredito(ultimoResultado.veredito, parouNoMarcoX)
+    ? mensagemVeredito(ultimoResultado.veredito, parouNoMarcoX, faseAtual ?? undefined, ultimoResultado.aviso)
     : null
 
   return (
@@ -401,7 +534,7 @@ function App() {
           </div>
           <div className="brand-copy">
             <span className="brand-title">ALMANAK</span>
-            <span className="brand-subtitle">Lógica de Programação em Blocos</span>
+            <span className="brand-subtitle">Aprenda a programar com blocos</span>
           </div>
 
           <nav className="topbar-nav" aria-label="Navegação principal">
@@ -417,7 +550,7 @@ function App() {
               className={`nav-pill ${abaAtiva === 'trilha' ? 'active' : ''}`}
               onClick={() => setAbaAtiva('trilha')}
             >
-              Trilha das Fases
+              Fases
             </button>
           </nav>
         </div>
@@ -460,10 +593,12 @@ function App() {
           <div className="hud-stat" title="Constante permanente (Fase 11)">
             <span className="stat-icon medal">★</span>
             <span className="stat-label">Talento</span>
-            <strong className="stat-value">{talento ?? '—'}</strong>
+            <strong className="stat-value">{talento ? nomeDoTalento(talento) : '—'}</strong>
           </div>
         </div>
       </header>
+
+      {deveEscolherTalento && <EscolhaTalento erro={erroTalento} aoEscolher={escolherTalento} />}
 
       {erroApi && (
         <div className="api-error-banner" role="alert">
@@ -491,12 +626,10 @@ function App() {
         <main className="roadmap-container">
           <div className="roadmap-header">
             <div>
-              <span className="badge-concept">Mapa da Progressão Conceitual</span>
-              <h1>Jornada de Fundamentos da Programação</h1>
+              <span className="badge-concept">12 fases</span>
+              <h1>Escolha uma fase</h1>
               <p>
-                A cada fase dominada, novos obstáculos entram no mapa e novos blocos passam a
-                existir: algoritmos sequenciais, sensores, condicionais, laços, funções, variáveis,
-                arrays e constantes.
+                Cada fase traz um desafio e um bloco novo. Vença uma para abrir a próxima.
               </p>
             </div>
             <button type="button" className="btn-primary-play" onClick={() => setAbaAtiva('jogo')}>
@@ -598,7 +731,7 @@ function App() {
                   type="button"
                   className="btn-clear"
                   onClick={limparProgramador}
-                  disabled={executando || totalBlocos === 0}
+                  disabled={executando || nosDaFolha.length === 0}
                   title="Limpar todos os blocos da folha"
                 >
                   Limpar
@@ -606,9 +739,68 @@ function App() {
               </div>
             </header>
 
+            {faseAtual.ordem >= 9 && (
+              <PainelPersonagem
+                personagem={personagem}
+                talento={talento}
+              />
+            )}
+
+            {rotinas.length > 0 && (
+              <div className="folhas" role="group" aria-label="Folhas do programador">
+                <button
+                  type="button"
+                  className={`folha-aba ${rotinaAberta ? '' : 'ativa'}`}
+                  aria-pressed={!rotinaAberta}
+                  disabled={executando}
+                  onClick={() => abrirFolha(null)}
+                >
+                  Folha principal
+                </button>
+                {rotinas.map((rotina) => (
+                  <button
+                    key={rotina.id}
+                    type="button"
+                    className={`folha-aba ${rotina.id === folha ? 'ativa' : ''}`}
+                    aria-pressed={rotina.id === folha}
+                    disabled={executando}
+                    onClick={() => abrirFolha(rotina.id)}
+                  >
+                    ƒ {rotina.nome || '(sem nome)'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {rotinaAberta && (
+              <div className="folha-rotina">
+                <label>
+                  rotina{' '}
+                  <input
+                    value={rotinaAberta.nome}
+                    maxLength={30}
+                    disabled={executando}
+                    aria-label="Nome da rotina"
+                    onChange={(e) => renomearRotina(rotinaAberta.id, e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-clear"
+                  disabled={executando}
+                  onClick={() => removerRotina(rotinaAberta.id)}
+                >
+                  Excluir rotina
+                </button>
+              </div>
+            )}
+
             <div className="programmer-sheet">
               <Programador
-                nos={arvore}
+                key={folha ?? 'principal'}
+                nos={nosDaFolha}
+                rotinas={rotinas}
+                permiteSenao={permiteSenao}
+                valores={faseAtual.valoresLiberados ?? []}
                 acoes={acoesProgramador}
                 desabilitado={executando}
                 refAtiva={refAtiva}
@@ -625,8 +817,8 @@ function App() {
               ) : (
                 <span className="footer-note">
                   {alvo.encaixe === 'pergunta'
-                    ? '❓ Pergunta selecionada: clique num sensor ou comparação da paleta.'
-                    : '⚡ Clique numa área de encaixe para escolher onde os blocos clicados entram.'}
+                    ? '❓ Agora clique em uma pergunta (bloco laranja).'
+                    : '👆 Clique em um bloco para adicionar.'}
                 </span>
               )}
             </footer>
@@ -641,15 +833,15 @@ function App() {
                   <span className="badge-phase">
                     FASE {faseAtual.ordem} — {faseAtual.nome.toUpperCase()}
                   </span>
-                  <span className="badge-concept">Conceito: {faseAtual.conceito}</span>
-                  {neblinaAtiva && <span className="badge-fog">☁ Neblina de Guerra</span>}
+                  <span className="badge-concept">Você vai aprender: {faseAtual.conceito}</span>
+                  {neblinaAtiva && <span className="badge-fog">☁ Neblina</span>}
                 </div>
-                {faseConcluida && <span className="badge-solved">✓ Fase Dominada</span>}
+                {faseConcluida && <span className="badge-solved">✓ Fase vencida</span>}
               </div>
               <p className="mission-description">{faseAtual.enunciado}</p>
               {faseAtual.dicaTutorial.trim().length > 0 && (
                 <div className="mission-tip">
-                  <strong>Dica da Fase:</strong> {faseAtual.dicaTutorial}
+                  <strong>💡 Dica:</strong> {faseAtual.dicaTutorial}
                 </div>
               )}
             </div>
@@ -658,10 +850,15 @@ function App() {
             <div className="map-viewport">
               <div className="map-header-bar">
                 <div className="map-header-left">
-                  <span className="map-title">Mapa da Tentativa</span>
-                  <span className="map-seed-badge" title="Semente devolvida pelo servidor para esta tentativa">
-                    Semente #{tentativaAberta.semente}
+                  <span className="map-title">Mapa</span>
+                  <span className="map-seed-badge" title="Número do sorteio">
+                    Sorteio nº {tentativaAberta.semente}
                   </span>
+                  {portaoSorteado && (
+                    <span className="map-seed-badge">
+                      Portão {portaoSorteado.aberto ? 'aberto' : 'fechado'} 
+                    </span>
+                  )}
                   {temSorteioNaFase && (
                     <button
                       type="button"
@@ -675,18 +872,19 @@ function App() {
                   )}
                 </div>
                 <span className="map-coords">
-                  Posição: ({personagem.posicao.x}, {personagem.posicao.y})
                   {mostrarOlhar && (
                     <>
-                      {' '}
-                      • Olhar: <strong>{personagem.olhar}</strong>
+                      Olhando para: <strong>{personagem.olhar}</strong>
                     </>
                   )}
                 </span>
               </div>
 
               <TabuleiroMapa
-                tentativa={tentativaAberta}
+                tentativa={{
+                  ...tentativaAberta,
+                  casas: casasVisiveis(casasAtuais ?? tentativaAberta.casas, talento),
+                }}
                 personagem={personagem}
                 executando={executando}
                 mostrarOlhar={mostrarOlhar}
@@ -707,13 +905,14 @@ function App() {
                   </span>
                 </button>
                 <div className="play-caption">
-                  <strong>{executando ? 'Executando sequência...' : 'Botão Play'}</strong>
+                  <strong>{executando ? 'Executando...' : 'Play'}</strong>
                   <span>
-                    {totalBlocos === 0
-                      ? 'Adicione pelo menos 1 bloco ao Programador de ações para habilitar o Play.'
+                    {arvore.length === 0
+                      ? 'Adicione um bloco para começar.'
                       : vazias > 0
-                        ? `Encaixe um sensor em ${vazias} pergunta(s) vazia(s) para habilitar o Play.`
-                        : 'Inicia a execução da árvore montada, um passo por ação.'}
+                        ? 'Falta encaixar uma pergunta no seu programa.'
+                        : problemaRotinas ??
+                          'Clique para ver seu programa funcionar.'}
                   </span>
                 </div>
               </div>
@@ -734,7 +933,7 @@ function App() {
                     resetarPosicaoPersonagem()
                   }}
                 >
-                  {ultimoResultado?.veredito === 'vitoria' ? 'Jogar novamente' : 'Corrigir sequência'}
+                  {ultimoResultado?.veredito === 'vitoria' ? 'Jogar novamente' : 'Tentar de novo'}
                 </button>
               </div>
             )}
@@ -747,24 +946,25 @@ function App() {
                 <span className="panel-dot purple" />
                 <h2>Blocos de ação</h2>
               </div>
-              <span className="unlimited-badge">∞ Ilimitados</span>
+              <span className="unlimited-badge">∞ à vontade</span>
             </header>
 
             <p className="palette-instructions">
-              Arraste até o <strong>Programador de ações</strong> ou clique para inserir no encaixe
-              selecionado. Ações e caixas vão no corpo; sensores e comparações vão na pergunta.
+              Clique em um bloco ou arraste para o <strong>Programador de ações</strong>.
             </p>
 
             <div className="palette-list">
-              {(['acao', 'caixa', 'condicao'] as const).map((categoria) => {
+              {(['acao', 'caixa', 'chamar', 'condicao'] as const).map((categoria) => {
                 const itens = paleta.filter((item) => item.categoria === categoria)
                 if (itens.length === 0) return null
                 const titulo =
                   categoria === 'acao'
-                    ? 'Ações • corpo'
+                    ? 'Ações'
                     : categoria === 'caixa'
-                      ? 'Caixas • corpo'
-                      : 'Sensores e comparações • pergunta'
+                      ? 'Decisões e repetições'
+                      : categoria === 'chamar'
+                        ? 'Suas rotinas'
+                        : 'Perguntas (vão dentro de "se" ou "enquanto")'
                 return (
                   <div className="palette-grupo" key={categoria}>
                     <h3 className="palette-grupo-titulo">{titulo}</h3>
@@ -774,29 +974,45 @@ function App() {
                           ? JSON.stringify(item.bloco)
                           : item.categoria === 'caixa'
                             ? item.caixa
-                            : chaveCondicao(item.condicao)
+                            : item.categoria === 'chamar'
+                              ? item.rotinaId
+                              : chaveCondicao(item.condicao)
                       const icone =
                         item.categoria === 'acao'
                           ? iconeBloco(item.bloco)
                           : item.categoria === 'caixa'
-                            ? item.caixa === 'se'
+                            ? item.caixa === 'se' || item.caixa === 'senao'
                               ? '⑂'
-                              : '⟳'
-                            : '?'
+                              : item.caixa === 'rotina'
+                                ? 'ƒ'
+                                : '⟳'
+                            : item.categoria === 'chamar'
+                              ? 'ƒ'
+                              : '?'
                       const rotulo =
                         item.categoria === 'acao'
                           ? rotuloBloco(item.bloco)
                           : item.categoria === 'caixa'
                             ? rotuloCaixa(item.caixa)
-                            : rotuloCondicao(item.condicao)
+                            : item.categoria === 'chamar'
+                              ? `Chamar ${rotinas.find((r) => r.id === item.rotinaId)?.nome ?? ''}`
+                              : item.condicao.tipo === 'comparacao'
+                                ? `… ${item.condicao.operador} …`
+                                : rotuloCondicao(item.condicao)
                       const meta =
                         item.categoria === 'acao'
-                          ? 'Ação • 1 passo'
+                          ? 'Gasta 1 passo'
                           : item.categoria === 'caixa'
-                            ? 'Caixa • envolve outros blocos'
-                            : item.condicao.tipo === 'comparacao'
-                              ? 'Comparação • verdadeiro ou falso'
-                              : 'Sensor • verdadeiro ou falso'
+                            ? item.caixa === 'rotina'
+                              ? 'Crie seu próprio bloco'
+                              : 'Guarda outros blocos dentro'
+                            : item.categoria === 'chamar'
+                              ? 'Faz tudo que está na rotina'
+                              : item.condicao.tipo === 'comparacao'
+                                ? 'Compara dois números'
+                                : item.condicao.tipo === 'sensor' || item.condicao.tipo === 'alforje_contem'
+                                  ? 'Responde sim ou não'
+                                  : 'Muda ou junta perguntas'
                       return (
                         <div
                           key={chave}
@@ -833,25 +1049,6 @@ function App() {
                   </div>
                 )
               })}
-            </div>
-
-            <div className="upcoming-concepts-box">
-              <h3>Próximas Ferramentas</h3>
-              <p>Conforme você avançar pelas 12 fases, esta paleta desbloqueará:</p>
-              <ul>
-                <li>
-                  <code>se / senão</code> + sensores de mundo (Fase 3 e 4)
-                </li>
-                <li>
-                  Laços <code>enquanto</code> e <code>repetir N vezes</code> (Fase 5 e 7)
-                </li>
-                <li>
-                  Rotinas reutilizáveis e variáveis (Fase 8 e 9)
-                </li>
-                <li>
-                  Alforje (Array) e Talentos constantes (Fase 10 e 11)
-                </li>
-              </ul>
             </div>
           </aside>
         </main>
