@@ -56,7 +56,6 @@ export interface AcoesProgramador {
   removerRamo: (seId: string, ramoId: string) => void
   alternarSenao: (seId: string) => void
   definirVezes: (id: string, vezes: number) => void
-  definirNome: (id: string, nome: string) => void
   arrastarNo: (evento: DragEvent<HTMLElement>, id: string) => void
   fimArraste: () => void
 }
@@ -64,7 +63,6 @@ export interface AcoesProgramador {
 interface ContextoProgramador {
   acoes: AcoesProgramador
   desabilitado: boolean
-  senaoLiberado: boolean
   refAtiva: string | null
   alvo: Alvo
 }
@@ -361,26 +359,24 @@ function ItemNo({
             />
           </div>
         )}
-        {ctx.senaoLiberado && (
-          <div className="caixa-rodape">
-            <button
-              type="button"
-              className="btn-ramo"
-              disabled={ctx.desabilitado}
-              onClick={() => ctx.acoes.adicionarSenaoSe(no.id)}
-            >
-              + senão se
-            </button>
-            <button
-              type="button"
-              className="btn-ramo"
-              disabled={ctx.desabilitado}
-              onClick={() => ctx.acoes.alternarSenao(no.id)}
-            >
-              {no.senao === null ? '+ senão' : '− senão'}
-            </button>
-          </div>
-        )}
+        <div className="caixa-rodape">
+          <button
+            type="button"
+            className="btn-ramo"
+            disabled={ctx.desabilitado}
+            onClick={() => ctx.acoes.adicionarSenaoSe(no.id)}
+          >
+            + senão se
+          </button>
+          <button
+            type="button"
+            className="btn-ramo"
+            disabled={ctx.desabilitado}
+            onClick={() => ctx.acoes.alternarSenao(no.id)}
+          >
+            {no.senao === null ? '+ senão' : '− senão'}
+          </button>
+        </div>
       </>
     )
   } else if (no.tipo === 'enquanto') {
@@ -392,25 +388,6 @@ function ItemNo({
           <BotoesNo ctx={ctx} id={no.id} indice={indice} total={total} />
         </div>
         <ListaCorpo ctx={ctx} listaId={listaCorpoId(no.id)} nos={no.corpo} vazio="ações repetidas" />
-      </div>
-    )
-  } else if (no.tipo === 'rotina') {
-    conteudo = (
-      <div className="caixa-secao">
-        <div className="caixa-cabecalho" {...propsArraste}>
-          <span className="caixa-palavra">rotina</span>
-          <input
-            type="text"
-            className="caixa-nome"
-            value={no.nome}
-            maxLength={40}
-            disabled={ctx.desabilitado}
-            aria-label="Nome da rotina"
-            onChange={(e) => ctx.acoes.definirNome(no.id, e.target.value)}
-          />
-          <BotoesNo ctx={ctx} id={no.id} indice={indice} total={total} />
-        </div>
-        <ListaCorpo ctx={ctx} listaId={listaCorpoId(no.id)} nos={no.corpo} vazio="sequência da rotina" />
       </div>
     )
   } else {
@@ -438,9 +415,7 @@ function ItemNo({
 
   return (
     <li
-      className={`caixa caixa-${no.tipo} ${ctx.refAtiva === no.id ? 'executing' : ''} ${
-        sobre ? 'drop-antes' : ''
-      }`}
+      className={`caixa caixa-${no.tipo} ${sobre ? 'drop-antes' : ''}`}
       data-no-id={no.id}
       data-tipo-caixa={no.tipo}
     >
@@ -458,17 +433,15 @@ export function Programador({
   refAtiva,
   alvo,
   arrastando,
-  senaoLiberado = true,
 }: {
   nos: NoPrograma[]
   acoes: AcoesProgramador
   desabilitado: boolean
-  senaoLiberado?: boolean
   refAtiva: string | null
   alvo: Alvo
   arrastando: Arrastando
 }) {
-  const ctx: ContextoProgramador = { acoes, desabilitado, senaoLiberado, refAtiva, alvo }
+  const ctx: ContextoProgramador = { acoes, desabilitado, refAtiva, alvo }
   return (
     <div className={`programador-arvore ${arrastando ? `arrastando-${arrastando}` : ''}`}>
       <ListaCorpo

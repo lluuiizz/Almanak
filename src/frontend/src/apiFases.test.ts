@@ -9,9 +9,6 @@ import {
   abrirTentativaNaApi,
   buscarFaseNaApi,
   buscarProgressoDoJogador,
-  casasVisiveisComTalento,
-  escolherTalentoNaApi,
-  talentoPodeSerEscolhido,
   executarTentativaNaApi,
   fasePodeSerJogada,
   itensDaPaletaDeBlocosLiberados,
@@ -106,7 +103,6 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
       [`POST ${baseUrl}/fases/fase-1/tentativas`]: {
         status: 201,
         body: {
-          id: 'tent-1',
           semente: 7,
           faseId: 'fase-1',
           largura: 3,
@@ -123,7 +119,7 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
           programa: [],
         },
       },
-      [`POST ${baseUrl}/tentativas/tent-1/execucoes`]: {
+      [`POST ${baseUrl}/fases/fase-1/executar`]: {
         body: {
           eventos: [],
           veredito: 'vitoria',
@@ -322,7 +318,7 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
           json: async () => ({ fasesConcluidas: fasesPersistidas, talento: null }),
         } as Response
       }
-      if (metodo === 'POST' && url === `${baseUrl}/tentativas/tent-1/execucoes`) {
+      if (metodo === 'POST' && url === `${baseUrl}/fases/fase-1/executar`) {
         const body = JSON.parse(String(init?.body ?? '{}')) as { programa?: unknown[] }
         const venceu = Array.isArray(body.programa) && body.programa.length === 2
         if (venceu && !fasesPersistidas.includes('fase-1')) {
@@ -349,7 +345,6 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
     }) as unknown as typeof fetch
 
     const tentativaSimulada = {
-      id: 'tent-1',
       semente: 1,
       faseId: 'fase-1',
       largura: 3,
@@ -391,63 +386,12 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
     assert.equal(appCodigo.includes("faseConcluida ? 'Ativo'"), false)
   })
 
-  it('escolhe o talento do jogador local na API e devolve o progresso atualizado', async () => {
-    const baseUrl = 'http://api.almanak.local'
-    let corpoEnviado: unknown = null
-    const fetchMock = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      if (init?.method === 'POST' && url === `${baseUrl}/jogadores/${JOGADOR_LOCAL_ID}/talento`) {
-        corpoEnviado = JSON.parse(String(init.body))
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ fasesConcluidas: ['fase-9'], talento: 'pulso_firme' }),
-        } as Response
-      }
-      return { ok: false, status: 404, json: async () => ({}) } as Response
-    }) as unknown as typeof fetch
-
-    const progresso = await escolherTalentoNaApi('pulso_firme', JOGADOR_LOCAL_ID, fetchMock, baseUrl)
-
-    assert.deepEqual(corpoEnviado, { talento: 'pulso_firme' })
-    assert.equal(progresso.talento, 'pulso_firme')
-    assert.deepEqual(progresso.fasesConcluidas, ['fase-9'])
-  })
-
-  it('o talento só pode ser escolhido uma vez, depois de concluir a fase de ordem 9', () => {
-    const fases = [
-      { id: 'fase-8', ordem: 8 },
-      { id: 'fase-9', ordem: 9 },
-      { id: 'fase-10', ordem: 10 },
-    ]
-    assert.equal(talentoPodeSerEscolhido(fases, ['fase-8'], null), false)
-    assert.equal(talentoPodeSerEscolhido(fases, ['fase-8', 'fase-9'], null), true)
-    assert.equal(talentoPodeSerEscolhido(fases, ['fase-8', 'fase-9'], 'olhar_atento'), false)
-  })
-
-  it('a armadilha só aparece no mapa para quem tem Olhar atento', () => {
-    const casas = [{ tipo: 'vazio' as const }, { tipo: 'armadilha' as const, dano: 1 }, { tipo: 'destino' as const }]
-
-    assert.deepEqual(
-      casasVisiveisComTalento(casas, null).map((c) => c.tipo),
-      ['vazio', 'vazio', 'destino'],
-    )
-    assert.deepEqual(
-      casasVisiveisComTalento(casas, 'pulso_firme').map((c) => c.tipo),
-      ['vazio', 'vazio', 'destino'],
-    )
-    assert.deepEqual(
-      casasVisiveisComTalento(casas, 'olhar_atento').map((c) => c.tipo),
-      ['vazio', 'armadilha', 'destino'],
-    )
-  })
-
-  it('monta paleta a partir de blocosLiberados e ignora chamar e tipos desconhecidos', () => {
+  it('monta paleta a partir de blocosLiberados (#81) e ignora tipos futuros ou desconhecidos', () => {
     const faseComBlocosMisto = normalizarFase({
-      id: 'fase-12',
-      ordem: 12,
-      nome: 'A encruzilhada',
-      conceito: 'e, ou',
+      id: 'fase-3',
+      ordem: 3,
+      nome: 'O muro',
+      conceito: 'se e sensor',
       largura: 3,
       altura: 1,
       casas_base: [{ tipo: 'vazio' }, { tipo: 'parede' }, { tipo: 'destino' }],
@@ -456,34 +400,30 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
         { tipo: 'mover', direcao: 'direita' },
         { tipo: 'virar', sentido: 'esquerda' },
         { tipo: 'avancar' },
-        { tipo: 'recuar' },
         { tipo: 'atacar' },
         { tipo: 'pegar' },
-        { tipo: 'usar', item: { nome: 'chave' } },
         { tipo: 'se' },
-        { tipo: 'senao' },
+        { tipo: 'sensor', nome: 'parede_frente' },
+        // Tipos futuros ou desconhecidos que não devem aparecer nem quebrar a tela
         { tipo: 'enquanto' },
         { tipo: 'repetir' },
         { tipo: 'rotina' },
         { tipo: 'chamar', nome: 'aux' },
-        { tipo: 'sensor', nome: 'parede_frente' },
-        { tipo: 'sensor', nome: 'destino' },
-        { tipo: 'comparacao', operador: '<=' },
+        { tipo: 'comparacao', esquerda: 'vida', operador: '>=', direita: 1 },
         { tipo: 'nao' },
         { tipo: 'e' },
         { tipo: 'ou' },
-        { tipo: 'alforje_contem' },
         { tipo: 'desconhecido_qualquer' },
       ],
     })
-
-    assert.equal(faseComBlocosMisto.senaoLiberado, true)
 
     const itens = itensDaPaletaDeBlocosLiberados(
       faseComBlocosMisto.blocosLiberados,
       faseComBlocosMisto.caixasLiberadas,
       faseComBlocosMisto.condicoesLiberadas,
     )
+
+    assert.equal(itens.length, 7)
 
     const rotulos = itens.map((item) => {
       if (item.categoria === 'acao') return rotuloBloco(item.bloco)
@@ -495,21 +435,10 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
       'Mover-se à direita',
       'Virar à esquerda',
       'Avançar',
-      'Recuar',
       'Atacar',
       'Pegar',
-      'Usar chave',
       'se … então … senão',
-      'enquanto …',
-      'repetir N vezes',
-      'definir rotina',
       'existe parede à frente?',
-      'cheguei ao destino?',
-      'vida <= 2',
-      'não ___',
-      '___ e ___',
-      '___ ou ___',
-      'algum item do alforje é chave?',
     ])
 
     // Fase 1 só com os quatro movimentos, sem bloco de decisão
@@ -563,22 +492,6 @@ describe('Integração da tela com a API de fases (sem constantes locais)', () =
     const appCodigo = readFileSync(join(dirAtual, 'App.tsx'), 'utf-8')
     assert.equal(appCodigo.includes("'fase-1'"), false)
     assert.equal(appCodigo.includes('"fase-1"'), false)
-  })
-
-  it('guarda a capacidade do alforje que o servidor manda no personagem', () => {
-    const tentativa = normalizarTentativa({
-      id: 't-10',
-      semente: 1,
-      faseId: 'fase-10',
-      estadoInicial: {
-        largura: 2,
-        altura: 1,
-        casas: [{ tipo: 'vazio' }, { tipo: 'destino' }],
-        personagem: { posicao: { x: 0, y: 0 }, olhar: 'leste', vida: 1, ataque: 1, alforje: [], capacidadeDoAlforje: 4 },
-      },
-    })
-
-    assert.equal(tentativa.inicio.capacidadeDoAlforje, 4)
   })
 
   it('normaliza tentativa com estadoInicial (largura, altura, casas, personagem) e Mapa define linhas e colunas', () => {

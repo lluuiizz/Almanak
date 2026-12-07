@@ -1,9 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { BlocoNaoLiberado, ProgramaInvalido, validarPrograma, type NoPrograma } from "./arvore.js";
-import { FASES_COM_SORTEIO } from "./catalogo.js";
-import { exigirBlocosLiberados } from "./liberacao.js";
+import { BlocoNaoLiberado, ProgramaInvalido, exigirAcoesLiberadas, validarPrograma } from "./arvore.js";
 import { executar } from "./motor.js";
-import { faseSorteada } from "./publicacao.js";
 import {
   JOGADOR_LOCAL,
   type FaseRegistro,
@@ -13,7 +10,6 @@ import {
 import type { Resultado, Tentativa } from "./tipos.js";
 
 const LIMITE_CORPO = 1_000_000;
-const SEMENTE_MAXIMA = 2_147_483_647;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class ErroHttp extends Error {
@@ -107,8 +103,7 @@ async function rotear(repo: Repositorio, ctx: ContextoRequisicao, res: ServerRes
     if (!fase) {
       throw new ErroHttp(404, "fase não encontrada", "nao_encontrado");
     }
-    const semente = lerSemente(ctx.entrada);
-    const tentativa = await repo.abrirTentativa(faseSorteada(fase, semente), JOGADOR_LOCAL, semente);
+    const tentativa = await repo.abrirTentativa(fase, JOGADOR_LOCAL, 1);
     responder(ctx, res, 201, corpoTentativa(tentativa));
     return;
   }
@@ -175,29 +170,17 @@ async function executarPrograma(
   tentativa: TentativaRegistro,
   programaInformado: unknown,
 ): Promise<Resultado & { id: string }> {
-  const programa = exigirBlocosLiberados(validarPrograma(programaInformado), tentativa.blocosLiberados);
-  const progresso = await repo.buscarProgresso(tentativa.jogadorId);
-  const resultado = executar(paraMotor(tentativa, programa, progresso?.talento ?? null));
+  const programa = validarPrograma(programaInformado);
+  const acoes = exigirAcoesLiberadas(programa, tentativa.blocosLiberados);
+  const resultado = executar(paraMotor(tentativa, acoes));
   const id = await repo.registrarExecucao(tentativa, resultado);
   if (resultado.veredito === "vitoria") {
-    const passos = resultado.eventos.filter((evento) => evento.tipo === "acao").length;
-    await repo.concluirFase(tentativa.jogadorId, tentativa.faseId, passos);
+    await repo.concluirFase(tentativa.jogadorId, tentativa.faseId, resultado.eventos.length);
   }
   return { id, ...resultado };
 }
 
-function lerSemente(entrada: unknown): number {
-  const semente = entrada && typeof entrada === "object" ? (entrada as Record<string, unknown>).semente : undefined;
-  if (semente === undefined || semente === null) {
-    return 1;
-  }
-  if (typeof semente !== "number" || !Number.isInteger(semente) || semente < 1 || semente > SEMENTE_MAXIMA) {
-    throw new ErroHttp(422, "semente inválida", "semente_invalida");
-  }
-  return semente;
-}
-
-function paraMotor(tentativa: TentativaRegistro, programa: NoPrograma[], talento: string | null): Tentativa {
+function paraMotor(tentativa: TentativaRegistro, programa: Tentativa["programa"]): Tentativa {
   return {
     semente: tentativa.semente,
     faseId: tentativa.faseId,
@@ -211,7 +194,6 @@ function paraMotor(tentativa: TentativaRegistro, programa: NoPrograma[], talento
     },
     limiteDePassos: tentativa.limiteDePassos,
     programa,
-    talento,
   };
 }
 
@@ -243,7 +225,6 @@ function corpoFase(fase: FaseRegistro) {
     inicio: fase.inicio,
     casas: fase.casas,
     blocosLiberados: fase.blocosLiberados,
-    temSorteio: FASES_COM_SORTEIO.has(fase.id),
   };
 }
 

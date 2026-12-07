@@ -7,7 +7,6 @@ import type {
   Aviso,
   Bloco,
   Caminho,
-  Casa,
   Evento,
   Mundo,
   Personagem,
@@ -309,7 +308,7 @@ function interrupcaoAntesDoPasso(execucao: Execucao): Veredito | null {
 }
 
 function registrarAcao(execucao: Execucao, caminho: Caminho, bloco: Bloco, veredito: Veredito): void {
-  execucao.eventos.push({ tipo: "acao", caminho, bloco, ...retrato(execucao), veredito });
+  execucao.eventos.push({ tipo: "acao", caminho, bloco, personagem: clonarPersonagem(execucao.personagem), veredito });
   encerrarSeDecidido(execucao, veredito);
 }
 
@@ -319,7 +318,7 @@ function registrarRamo(execucao: Execucao, caminho: Caminho, no: NoSe, ramo: Ram
     caminho,
     bloco: no,
     ramo,
-    ...retrato(execucao),
+    personagem: clonarPersonagem(execucao.personagem),
     veredito: "sem_vitoria",
   });
 }
@@ -338,7 +337,7 @@ function registrarLaco(
     bloco: no,
     volta,
     situacao,
-    ...retrato(execucao),
+    personagem: clonarPersonagem(execucao.personagem),
     veredito,
   });
   encerrarSeDecidido(execucao, veredito);
@@ -350,17 +349,10 @@ function registrarChamada(execucao: Execucao, caminho: Caminho, no: NoChamar, ve
     caminho,
     bloco: no,
     rotina: no.nome,
-    ...retrato(execucao),
+    personagem: clonarPersonagem(execucao.personagem),
     veredito,
   });
   encerrarSeDecidido(execucao, veredito);
-}
-
-function retrato(execucao: Execucao): { personagem: Personagem; casas: Casa[] } {
-  return {
-    personagem: clonarPersonagem(execucao.personagem),
-    casas: execucao.mundo.casas.map((casa) => ({ ...casa })),
-  };
 }
 
 function encerrarSeDecidido(execucao: Execucao, veredito: Veredito): void {

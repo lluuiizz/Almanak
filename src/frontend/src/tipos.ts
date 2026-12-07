@@ -20,7 +20,6 @@ export interface Casa {
   resistencia?: number
   dano?: number
   conteudo?: string
-  liberaDestino?: boolean
 }
 
 export interface Tentativa {
@@ -47,18 +46,14 @@ export interface Personagem {
   vida: number
   ataque: number
   alforje: string[]
-  capacidadeDoAlforje?: number
 }
 
 export type Bloco =
   | { tipo: 'mover'; direcao: DirecaoMovimento }
   | { tipo: 'virar'; sentido: 'esquerda' | 'direita' }
   | { tipo: 'avancar' }
-  | { tipo: 'recuar' }
   | { tipo: 'atacar' }
   | { tipo: 'pegar' }
-  | { tipo: 'usar'; item: string }
-  | { tipo: 'chamar'; nome: string }
 
 export interface BlocoInstancia {
   id: string
@@ -71,28 +66,20 @@ export interface BlocoInstancia {
  * Ações (e futuramente chamadas de rotina) ocupam só o corpo.
  * -------------------------------------------------------------------------- */
 
-export type Sensor =
-  | 'parede_frente'
-  | 'inimigo_frente'
-  | 'item_aqui'
-  | 'cheguei_destino'
-  | 'armadilha_frente'
-  | 'passagem_esquerda'
+export type Sensor = 'parede_frente' | 'inimigo_frente' | 'item_aqui' | 'cheguei_destino'
 
-export type VariavelPersonagem = 'vida' | 'ataque' | 'resistencia_porta'
+export type VariavelPersonagem = 'vida' | 'ataque'
 export type OperadorComparacao = '>=' | '<=' | '>' | '<' | '=='
 
 export type Condicao =
   | { tipo: 'sensor'; sensor: Sensor }
-  | { tipo: 'nao'; condicao: Condicao | null }
-  | { tipo: 'e' | 'ou'; esquerda: Condicao | null; direita: Condicao | null }
+  | { tipo: 'nao'; condicao: Condicao }
   | {
       tipo: 'comparacao'
       esquerda: VariavelPersonagem
       operador: OperadorComparacao
-      direita: number | VariavelPersonagem
+      direita: number
     }
-  | { tipo: 'alforje_contem'; item: string }
 
 /** Ação executável. `ref` é opcional e só serve para o cliente destacar o bloco em execução. */
 export type Acao = Bloco & { ref?: string }
@@ -111,13 +98,11 @@ export type Instrucao =
       ramos: RamoSe[]
       /** `null` quando a caixa não tem `senão`. */
       senao: Instrucao[] | null
-      ref?: string
     }
-  | { tipo: 'enquanto'; condicao: Condicao | null; corpo: Instrucao[]; ref?: string }
-  | { tipo: 'repetir'; vezes: number; corpo: Instrucao[]; ref?: string }
-  | { tipo: 'rotina'; nome: string; corpo: Instrucao[]; ref?: string }
+  | { tipo: 'enquanto'; condicao: Condicao | null; corpo: Instrucao[] }
+  | { tipo: 'repetir'; vezes: number; corpo: Instrucao[] }
 
-export type TipoCaixa = 'se' | 'enquanto' | 'repetir' | 'rotina'
+export type TipoCaixa = 'se' | 'enquanto' | 'repetir'
 
 export type Veredito =
   | 'sem_vitoria'
@@ -128,10 +113,9 @@ export type Veredito =
   | 'limite_de_passos'
 
 export interface Evento {
-  bloco: { tipo: string; ref?: string }
+  bloco: Acao
   personagem: Personagem
   veredito: Veredito
-  casas?: Casa[]
 }
 
 export interface FaseResumo {
@@ -154,8 +138,6 @@ export interface Fase {
   dicaTutorial: string
   dica?: string | null
   temNeblina?: boolean
-  temSorteio?: boolean
-  senaoLiberado?: boolean
   largura: number
   altura: number
   casas: Casa[]
@@ -180,6 +162,5 @@ export interface Resultado {
   veredito: Veredito
   personagem: Personagem
   programa: Instrucao[]
-  aviso?: string
 }
 
