@@ -136,6 +136,8 @@ export interface Fase {
   conceito: string
   enunciado: string
   dicaTutorial: string
+  dica?: string | null
+  temNeblina?: boolean
   largura: number
   altura: number
   casas: Casa[]
@@ -143,7 +145,6 @@ export interface Fase {
   inicio: Personagem
   limiteDePassos: number
   condicaoDeVitoria: 'chegar_no_destino'
-  temNeblina?: boolean
   exibirOlhar?: boolean
   /** Caixas disponíveis na paleta (se, enquanto, repetir). */
   caixasLiberadas?: TipoCaixa[]

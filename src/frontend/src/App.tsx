@@ -719,6 +719,15 @@ function App() {
               </div>
             </div>
 
+            {erroApi && (
+              <div className="verdict-banner tone-erro" role="alert">
+                <div className="verdict-content">
+                  <strong>Não foi possível executar</strong>
+                  <p>{erroApi}</p>
+                </div>
+              </div>
+            )}
+
             {/* Banner de Veredito após o Play */}
             {feedback && (
               <div className={`verdict-banner tone-${feedback.tom}`} role="status">
