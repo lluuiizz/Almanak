@@ -38,6 +38,18 @@ export type Bloco =
   | { tipo: "atacar" }
   | { tipo: "pegar" };
 
+export type NomeSensorCatalogo =
+  | "parede_frente"
+  | "inimigo_frente"
+  | "item_aqui"
+  | "destino"
+  | "armadilha_frente";
+
+export type BlocoLiberado =
+  | Bloco
+  | { tipo: "se" }
+  | { tipo: "sensor"; nome: NomeSensorCatalogo };
+
 export type Veredito =
   | "sem_vitoria"
   | "vitoria"

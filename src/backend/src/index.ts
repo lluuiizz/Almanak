@@ -9,4 +9,13 @@ export {
   FASE_1,
 } from "./fase1.js";
 export { executar } from "./motor.js";
-export type { Bloco, Fase, Progresso, Resultado, Tentativa, Veredito } from "./tipos.js";
+export type {
+  Bloco,
+  BlocoLiberado,
+  Fase,
+  NomeSensorCatalogo,
+  Progresso,
+  Resultado,
+  Tentativa,
+  Veredito,
+} from "./tipos.js";

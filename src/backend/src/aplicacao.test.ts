@@ -55,7 +55,7 @@ describe("API da fase 1", { concurrency: false }, () => {
 
     // Adiciona temporariamente uma fase sem dica no repositório de memória para testar serialização com null
     const repoFases = await repo.listarFases();
-    const faseSemDica = {
+    repo.adicionarFase({
       ...repoFases[0],
       id: "fase-sem-dica",
       ordem: 2,
@@ -63,19 +63,17 @@ describe("API da fase 1", { concurrency: false }, () => {
       enunciado: "Enunciado teste",
       dica: null,
       temNeblina: true,
-    };
-    (repo as any).listarFases = async () => [repoFases[0], faseSemDica];
-    (repo as any).buscarFase = async (id: string) => (id === "fase-sem-dica" ? faseSemDica : repoFases[0]);
+    });
 
-    const respostaSemDica = await pedir(porta, "GET", "/fases/fase-sem-dica");
-    assert.equal(respostaSemDica.status, 200);
-    assert.equal(respostaSemDica.json.dica, null);
-    assert.equal(respostaSemDica.json.temNeblina, true);
-    assert.equal(respostaSemDica.json.enunciado, "Enunciado teste");
-
-    // Restaura métodos do repo
-    (repo as any).listarFases = async () => repoFases;
-    (repo as any).buscarFase = async (id: string) => (id === "fase-1" ? repoFases[0] : null);
+    try {
+      const respostaSemDica = await pedir(porta, "GET", "/fases/fase-sem-dica");
+      assert.equal(respostaSemDica.status, 200);
+      assert.equal(respostaSemDica.json.dica, null);
+      assert.equal(respostaSemDica.json.temNeblina, true);
+      assert.equal(respostaSemDica.json.enunciado, "Enunciado teste");
+    } finally {
+      repo.removerFase("fase-sem-dica");
+    }
   });
 
   it("abre a tentativa com semente, estado inicial e temNeblina visíveis", async () => {
@@ -217,6 +215,64 @@ describe("API da fase 1", { concurrency: false }, () => {
     assert.equal(progresso.json.talento, "pulso_firme");
     assert.equal(seguinte.json.estadoInicial.personagem.vida, 1);
     assert.equal(seguinte.json.estadoInicial.personagem.ataque, 1);
+  });
+
+  it("publica se e sensor em blocosLiberados de uma fase do catálogo (#81)", async () => {
+    const repoFases = await repo.listarFases();
+    repo.adicionarFase({
+      ...repoFases[0],
+      id: "fase-3-teste",
+      ordem: 3,
+      nome: "O muro",
+      conceito: "se e sensor",
+      blocosLiberados: [
+        { tipo: "mover", direcao: "direita" },
+        { tipo: "mover", direcao: "baixo" },
+        { tipo: "se" },
+        { tipo: "sensor", nome: "parede_frente" },
+      ],
+    });
+
+    try {
+      const resposta = await pedir(porta, "GET", "/fases/fase-3-teste");
+      assert.equal(resposta.status, 200);
+      assert.deepEqual(resposta.json.blocosLiberados, [
+        { tipo: "mover", direcao: "direita" },
+        { tipo: "mover", direcao: "baixo" },
+        { tipo: "se" },
+        { tipo: "sensor", nome: "parede_frente" },
+      ]);
+    } finally {
+      repo.removerFase("fase-3-teste");
+    }
+  });
+
+  it("persiste a escolha do talento uma única vez e rejeita talento inválido ou duplicado (#19)", async () => {
+    repo.definirTalento(null);
+
+    const invalido = await pedir(porta, "POST", `/jogadores/${JOGADOR_LOCAL}/talento`, {
+      talento: "inexistente",
+    });
+    assert.equal(invalido.status, 422);
+    assert.equal(invalido.json.erro, "talento_invalido");
+
+    const escolha = await pedir(porta, "POST", `/jogadores/${JOGADOR_LOCAL}/talento`, {
+      talento: "olhar_atento",
+    });
+    assert.equal(escolha.status, 200);
+    assert.equal(escolha.json.talento, "olhar_atento");
+
+    const leitura = await pedir(porta, "GET", `/jogadores/${JOGADOR_LOCAL}/progresso`);
+    assert.equal(leitura.status, 200);
+    assert.equal(leitura.json.talento, "olhar_atento");
+
+    const repetida = await pedir(porta, "POST", `/jogadores/${JOGADOR_LOCAL}/talento`, {
+      talento: "pulso_firme",
+    });
+    assert.equal(repetida.status, 409);
+    assert.equal(repetida.json.erro, "talento_ja_escolhido");
+
+    repo.definirTalento("pulso_firme");
   });
 });
 

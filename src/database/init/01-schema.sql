@@ -60,7 +60,9 @@ CREATE TABLE IF NOT EXISTS fases (
     condicao_de_vitoria VARCHAR(50) NOT NULL DEFAULT 'chegar_no_destino',
     inicio_personagem JSONB NOT NULL,
     casas_base JSONB NOT NULL,
-    blocos_liberados JSONB NOT NULL
+    blocos_liberados JSONB NOT NULL,
+    CONSTRAINT chk_fases_casas_base_tamanho
+        CHECK (jsonb_typeof(casas_base) = 'array' AND jsonb_array_length(casas_base) = largura * altura)
 );
 
 -- Migração idempotente para bancos Postgres já criados anteriormente pelo Compose

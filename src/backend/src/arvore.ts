@@ -1,4 +1,4 @@
-import type { Bloco } from "./tipos.js";
+import type { Bloco, BlocoLiberado } from "./tipos.js";
 
 export const SENSORES = [
   "parede_frente",
@@ -73,13 +73,17 @@ export function validarPrograma(entrada: unknown): NoPrograma[] {
   return entrada.map((item) => validarPasso(item));
 }
 
-export function exigirAcoesLiberadas(programa: NoPrograma[], liberados: Bloco[]): Bloco[] {
+export function exigirAcoesLiberadas(programa: NoPrograma[], liberados: BlocoLiberado[]): Bloco[] {
   return programa.map((no) => {
-    if (!ehAcao(no) || !liberados.some((item) => mesmaAcao(item, no))) {
+    if (!ehAcao(no) || !liberados.some((item) => ehAcaoLiberada(item) && mesmaAcao(item, no))) {
       throw new BlocoNaoLiberado();
     }
     return no;
   });
+}
+
+function ehAcaoLiberada(item: BlocoLiberado): item is Bloco {
+  return TIPOS_ACAO.has(item.tipo);
 }
 
 export function mesmaAcao(a: Bloco, b: Bloco): boolean {

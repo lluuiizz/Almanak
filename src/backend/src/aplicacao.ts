@@ -134,6 +134,34 @@ async function rotear(repo: Repositorio, ctx: ContextoRequisicao, res: ServerRes
     return;
   }
 
+  if (
+    (metodo === "POST" || metodo === "PUT") &&
+    partes.length === 3 &&
+    partes[0] === "jogadores" &&
+    partes[2] === "talento"
+  ) {
+    if (!UUID.test(partes[1])) {
+      throw new ErroHttp(404, "jogador não encontrado", "nao_encontrado");
+    }
+    const talento = objeto(ctx.entrada).talento;
+    if (typeof talento !== "string" || talento.trim().length === 0) {
+      throw new ErroHttp(422, "talento inválido", "talento_invalido");
+    }
+    const resultado = await repo.escolherTalento(partes[1], talento.trim());
+    if (resultado === "jogador_nao_encontrado") {
+      throw new ErroHttp(404, "jogador não encontrado", "nao_encontrado");
+    }
+    if (resultado === "talento_invalido") {
+      throw new ErroHttp(422, "talento desconhecido", "talento_invalido");
+    }
+    if (resultado === "talento_ja_escolhido") {
+      throw new ErroHttp(409, "talento já escolhido para este jogador", "talento_ja_escolhido");
+    }
+    const progresso = await repo.buscarProgresso(partes[1]);
+    responder(ctx, res, 200, progresso);
+    return;
+  }
+
   throw new ErroHttp(404, "rota não encontrada", "nao_encontrado");
 }
 
@@ -252,7 +280,7 @@ async function lerJson(req: IncomingMessage): Promise<unknown> {
 function responder(ctx: ContextoRequisicao, res: ServerResponse, status: number, corpo: unknown): void {
   const cabecalhos: Record<string, string> = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
   };
   if (corpo === null) {
