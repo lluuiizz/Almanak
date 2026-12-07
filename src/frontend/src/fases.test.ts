@@ -84,4 +84,9 @@ describe('Soluções do README no motor do servidor', () => {
     mover('baixo'),
     mover('baixo'),
   ])
+  vence('fase 3, o muro (#32)', 'fase-3', [
+    mover('direita'),
+    mover('direita'),
+    se([[sensor('parede_frente'), desvio()]]),
+  ])
 })

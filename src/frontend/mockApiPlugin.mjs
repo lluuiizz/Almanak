@@ -25,6 +25,14 @@ const TEXTOS = [
       'O caminho faz uma curva. A ordem dos movimentos importa: descer cedo demais encosta o personagem na parede.',
     dica: 'Siga à direita até o canto e só depois desça até o Destino.',
   },
+  {
+    nome: 'O muro',
+    conceito: 'se e sensor',
+    descricao: 'A reta está fechada; é preciso perguntar antes de andar.',
+    enunciado:
+      'Um muro fecha a reta e o destino está no desvio de baixo. Agora o personagem olha para onde andou.',
+    dica: 'Ande dois passos e use o se com o sensor: existe parede à frente? Dentro dele, contorne por baixo.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']
