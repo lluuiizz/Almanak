@@ -94,4 +94,9 @@ describe('Soluções do README no motor do servidor', () => {
     mover('direita'),
     se([[sensor('parede_frente'), desvio()]], [mover('direita'), mover('direita')]),
   ])
+  vence('fase 5, o corredor cego (#34)', 'fase-5', [
+    enquanto(nao(sensor('parede_frente')), faz('avancar')),
+    virar('direita'),
+    faz('avancar'),
+  ])
 })

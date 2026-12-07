@@ -41,6 +41,14 @@ const TEXTOS = [
       'O portão às vezes está fechado e às vezes aberto, por sorteio. Monte um programa que funcione nos dois casos.',
     dica: 'Se existe parede à frente, contorne por baixo; senão, atravesse o portão.',
   },
+  {
+    nome: 'O corredor cego',
+    conceito: 'enquanto',
+    descricao: 'O tamanho muda; o laço relê "existe parede à frente?".',
+    enunciado:
+      'Neblina! Você só vê as casas vizinhas, e o tamanho do corredor muda. No fim há uma parede, e o destino fica à direita dela.',
+    dica: 'Contar passos não funciona. Enquanto não existe parede à frente, avance.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']
