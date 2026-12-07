@@ -57,6 +57,14 @@ const TEXTOS = [
       'Um guarda está no corredor, cada vez em um lugar. Ataque antes de avançar contra ele.',
     dica: 'Repita enquanto não chegou ao destino. A cada volta, pergunte: há inimigo à frente?',
   },
+  {
+    nome: 'A escada',
+    conceito: 'repetir N vezes',
+    descricao: 'O motivo se repete um número visível de vezes.',
+    enunciado:
+      'A escada repete três vezes o mesmo motivo: dois passos à direita e um para cima.',
+    dica: 'Conte os degraus no mapa: esse é o número de voltas. Cuidado: mover-se para cima muda o olhar.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']

@@ -110,4 +110,7 @@ describe('Soluções do README no motor do servidor', () => {
       ),
     ),
   ])
+  vence('fase 7, a escada (#36)', 'fase-7', [
+    repetir(3, mover('direita'), mover('direita'), mover('cima')),
+  ])
 })
