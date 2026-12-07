@@ -73,6 +73,14 @@ const TEXTOS = [
       'Três paredes iguais estão no caminho. Crie uma rotina que dá a volta em uma delas e use três vezes.',
     dica: 'Na rotina, contorne um bloco por cima e termine olhando para a frente. Depois, chame-a dentro de um repetir.',
   },
+  {
+    nome: 'A porta lacrada',
+    conceito: 'Variável, comparação',
+    descricao: 'Vida e ataque mudam, e a porta lê o valor.',
+    enunciado:
+      'A porta só abre com ataque 3 ou mais. A espada do baú dá +2 de ataque. Cuidado: espinhos tiram 2 de vida.',
+    dica: 'Compare: ataque >= resistência da porta? Se ainda não dá, busque a espada antes de golpear.',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']

@@ -134,4 +134,22 @@ describe('Soluções do README no motor do servidor', () => {
     [repetir(3, { id: 'chamada', tipo: 'chamar', rotinaId: 'r1' })],
     { rotinas: [contornar] },
   )
+
+  vence('fase 9, a porta lacrada (#38)', 'fase-9', [
+    mover('direita'),
+    mover('direita'),
+    mover('direita'),
+    se(
+      [
+        [
+          { tipo: 'comparacao', operador: '>=', esquerda: valor('ataque'), direita: valor('resistencia_porta') },
+          [faz('atacar')],
+        ],
+      ],
+      [mover('cima'), faz('pegar')],
+    ),
+    mover('direita'),
+    faz('atacar'),
+    faz('avancar'),
+  ])
 })
