@@ -49,6 +49,14 @@ const TEXTOS = [
       'Neblina! Você só vê as casas vizinhas, e o tamanho do corredor muda. No fim há uma parede, e o destino fica à direita dela.',
     dica: 'Contar passos não funciona. Enquanto não existe parede à frente, avance.',
   },
+  {
+    nome: 'A patrulha',
+    conceito: 'se dentro de enquanto',
+    descricao: 'O guarda aparece num ponto sorteado.',
+    enunciado:
+      'Um guarda está no corredor, cada vez em um lugar. Ataque antes de avançar contra ele.',
+    dica: 'Repita enquanto não chegou ao destino. A cada volta, pergunte: há inimigo à frente?',
+  },
 ]
 
 const TALENTOS = ['pulso_firme', 'olhar_atento']

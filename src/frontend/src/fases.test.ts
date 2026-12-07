@@ -99,4 +99,15 @@ describe('Soluções do README no motor do servidor', () => {
     virar('direita'),
     faz('avancar'),
   ])
+  vence('fase 6, a patrulha (#35)', 'fase-6', [
+    ateODestino(
+      se(
+        [
+          [sensor('inimigo_frente'), [faz('atacar')]],
+          [sensor('parede_frente'), [virar('esquerda')]],
+        ],
+        [faz('avancar')],
+      ),
+    ),
+  ])
 })
