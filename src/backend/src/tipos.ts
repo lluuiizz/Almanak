@@ -11,7 +11,6 @@ export type TipoCasa =
   | "item"
   | "bau"
   | "porta"
-  | "portao"
   | "espinhos"
   | "armadilha";
 
@@ -23,7 +22,6 @@ export interface Casa {
   dano?: number;
   conteudo?: string;
   liberaDestino?: boolean;
-  aberto?: boolean;
 }
 
 export interface Posicao {
@@ -74,11 +72,6 @@ export type NomeSensorCatalogo =
   | "destino"
   | "armadilha_frente";
 
-export type BlocoLiberado =
-  | Bloco
-  | { tipo: "se" }
-  | { tipo: "sensor"; nome: NomeSensorCatalogo };
-
 export type Veredito =
   | "sem_vitoria"
   | "vitoria"
@@ -96,8 +89,16 @@ export type RamoEscolhido =
   | { tipo: "nenhum" };
 
 export type Evento =
-  | { tipo: "acao"; caminho: Caminho; bloco: Bloco; personagem: Personagem; veredito: Veredito }
-  | { tipo: "ramo"; caminho: Caminho; bloco: NoPrograma; ramo: RamoEscolhido; personagem: Personagem; veredito: Veredito }
+  | { tipo: "acao"; caminho: Caminho; bloco: Bloco; personagem: Personagem; casas: Casa[]; veredito: Veredito }
+  | {
+      tipo: "ramo";
+      caminho: Caminho;
+      bloco: NoPrograma;
+      ramo: RamoEscolhido;
+      personagem: Personagem;
+      casas: Casa[];
+      veredito: Veredito;
+    }
   | {
       tipo: "laco";
       caminho: Caminho;
@@ -105,6 +106,7 @@ export type Evento =
       volta: number;
       situacao: SituacaoDoLaco;
       personagem: Personagem;
+      casas: Casa[];
       veredito: Veredito;
     }
   | EventoDeChamada;
@@ -115,6 +117,7 @@ export type EventoDeChamada = {
   bloco: NoPrograma;
   rotina: string;
   personagem: Personagem;
+  casas: Casa[];
   veredito: Veredito;
 };
 
