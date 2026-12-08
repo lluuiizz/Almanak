@@ -13,6 +13,7 @@ import type {
   TipoCaixa,
 } from './tipos'
 import type { ItemPaleta } from './programa'
+import { eventosDoContrato, paraContrato } from './contrato'
 
 export const JOGADOR_LOCAL_ID = '00000000-0000-0000-0000-000000000001'
 
@@ -78,6 +79,7 @@ function normalizarPersonagem(bruto: unknown): Personagem {
     olharBruto === 'norte' || olharBruto === 'leste' || olharBruto === 'sul' || olharBruto === 'oeste'
       ? olharBruto
       : 'leste'
+  const capacidade = lerNumero(obj, 'capacidadeDoAlforje')
 
   return {
     posicao: {
@@ -88,6 +90,7 @@ function normalizarPersonagem(bruto: unknown): Personagem {
     vida: lerNumero(obj, 'vida') ?? 1,
     ataque: lerNumero(obj, 'ataque') ?? 1,
     alforje: lerArray<string>(obj, 'alforje') ?? [],
+    ...(capacidade !== undefined ? { capacidadeDoAlforje: capacidade } : {}),
   }
 }
 
@@ -124,45 +127,73 @@ export function normalizarFaseResumo(bruto: unknown): FaseResumo {
   }
 }
 
-function extrairBlocoDaPaleta(item: unknown): ItemPaleta | null {
-  if (!item || typeof item !== 'object') return null
+const COMPARACOES_DA_PALETA: Record<string, Condicao[]> = {
+  '>=': [{ tipo: 'comparacao', esquerda: 'ataque', operador: '>=', direita: 'resistencia_porta' }],
+  '<=': [{ tipo: 'comparacao', esquerda: 'vida', operador: '<=', direita: 2 }],
+}
+
+const SENSOR_DA_TELA: Record<string, Sensor> = { destino: 'cheguei_destino' }
+
+function extrairBlocosDaPaleta(item: unknown): ItemPaleta[] {
+  if (!item || typeof item !== 'object') return []
   const reg = item as RegistroBruto
   const tipo = reg.tipo
 
   if (tipo === 'mover') {
     const dir = reg.direcao
     if (dir === 'esquerda' || dir === 'direita' || dir === 'cima' || dir === 'baixo') {
-      return { categoria: 'acao', bloco: { tipo: 'mover', direcao: dir } }
+      return [{ categoria: 'acao', bloco: { tipo: 'mover', direcao: dir } }]
     }
-    return null
+    return []
   }
 
   if (tipo === 'virar') {
     const sentido = reg.sentido
     if (sentido === 'esquerda' || sentido === 'direita') {
-      return { categoria: 'acao', bloco: { tipo: 'virar', sentido } }
+      return [{ categoria: 'acao', bloco: { tipo: 'virar', sentido } }]
     }
-    return null
+    return []
   }
 
-  if (tipo === 'avancar' || tipo === 'atacar' || tipo === 'pegar') {
-    return { categoria: 'acao', bloco: { tipo } }
+  if (tipo === 'avancar' || tipo === 'recuar' || tipo === 'atacar' || tipo === 'pegar') {
+    return [{ categoria: 'acao', bloco: { tipo } }]
   }
 
-  if (tipo === 'se') {
-    return { categoria: 'caixa', caixa: 'se' }
+  if (tipo === 'usar') {
+    return [{ categoria: 'acao', bloco: { tipo: 'usar', item: lerTexto(reg, 'item') ?? 'chave' } }]
+  }
+
+  if (tipo === 'se' || tipo === 'enquanto' || tipo === 'repetir' || tipo === 'rotina') {
+    return [{ categoria: 'caixa', caixa: tipo }]
   }
 
   if (tipo === 'sensor') {
     const nome = lerTexto(reg, 'nome', 'sensor')
     if (nome && nome.trim().length > 0) {
-      return { categoria: 'condicao', condicao: { tipo: 'sensor', sensor: nome as Sensor } }
+      const sensor = SENSOR_DA_TELA[nome] ?? (nome as Sensor)
+      return [{ categoria: 'condicao', condicao: { tipo: 'sensor', sensor } }]
     }
-    return null
+    return []
   }
 
-  // enquanto, repetir, rotina, chamar, comparacao, nao, e, ou e tipos desconhecidos são ignorados
-  return null
+  if (tipo === 'nao') {
+    return [{ categoria: 'condicao', condicao: { tipo: 'nao', condicao: null } }]
+  }
+
+  if (tipo === 'e' || tipo === 'ou') {
+    return [{ categoria: 'condicao', condicao: { tipo, esquerda: null, direita: null } }]
+  }
+
+  if (tipo === 'comparacao') {
+    const operador = lerTexto(reg, 'operador') ?? ''
+    return (COMPARACOES_DA_PALETA[operador] ?? []).map((condicao) => ({ categoria: 'condicao', condicao }))
+  }
+
+  if (tipo === 'alforje_contem') {
+    return [{ categoria: 'condicao', condicao: { tipo: 'alforje_contem', item: 'chave' } }]
+  }
+
+  return []
 }
 
 /**
@@ -186,13 +217,13 @@ export function itensDaPaletaDeBlocosLiberados(
   }
 
   for (const bruto of blocosLiberados) {
-    adicionar(extrairBlocoDaPaleta(bruto))
+    for (const item of extrairBlocosDaPaleta(bruto)) adicionar(item)
   }
   for (const caixa of caixasExtras) {
-    if (caixa === 'se') adicionar({ categoria: 'caixa', caixa: 'se' })
+    adicionar({ categoria: 'caixa', caixa })
   }
   for (const cond of condicoesExtras) {
-    if (cond.tipo === 'sensor') adicionar({ categoria: 'condicao', condicao: cond })
+    adicionar({ categoria: 'condicao', condicao: cond })
   }
 
   return itens
@@ -228,6 +259,10 @@ export function normalizarFase(bruto: unknown): Fase {
   const inicio = normalizarPersonagem(obj.inicio ?? obj.inicioPersonagem ?? obj.inicio_personagem)
   const limiteDePassos = lerNumero(obj, 'limiteDePassos', 'limite_de_passos') ?? 8
   const temNeblina = lerBooleano(obj, 'temNeblina', 'tem_neblina')
+  const temSorteio = lerBooleano(obj, 'temSorteio', 'tem_sorteio')
+  const senaoLiberado = blocosBrutos.some(
+    (bloco) => Boolean(bloco) && typeof bloco === 'object' && (bloco as RegistroBruto).tipo === 'senao',
+  )
   const exibirOlhar = lerBooleano(obj, 'exibirOlhar', 'exibir_olhar')
   const caixasLiberadas =
     lerArray<TipoCaixa>(obj, 'caixasLiberadas', 'caixas_liberadas') ??
@@ -251,6 +286,8 @@ export function normalizarFase(bruto: unknown): Fase {
     limiteDePassos,
     condicaoDeVitoria: 'chegar_no_destino',
     ...(temNeblina !== undefined ? { temNeblina } : {}),
+    ...(temSorteio !== undefined ? { temSorteio } : {}),
+    ...(senaoLiberado ? { senaoLiberado } : {}),
     ...(exibirOlhar !== undefined ? { exibirOlhar } : {}),
     ...(caixasLiberadas ? { caixasLiberadas } : {}),
     ...(condicoesLiberadas ? { condicoesLiberadas } : {}),
@@ -409,6 +446,55 @@ export async function buscarProgressoDoJogador(
   return normalizarProgresso(payload)
 }
 
+export const ORDEM_QUE_LIBERA_TALENTO = 9
+
+export const TALENTOS = [
+  { id: 'pulso_firme', nome: 'Pulso firme', descricao: 'Todo ataque soma 1 de dano.' },
+  { id: 'olhar_atento', nome: 'Olhar atento', descricao: 'Libera o sensor "existe armadilha à frente?".' },
+] as const
+
+export function nomeDoTalento(talento: string | null): string {
+  return TALENTOS.find((t) => t.id === talento)?.nome ?? talento ?? '—'
+}
+
+export const TALENTO_QUE_REVELA_ARMADILHAS = 'olhar_atento'
+
+export function casasVisiveisComTalento(casas: Casa[], talento: string | null): Casa[] {
+  if (talento === TALENTO_QUE_REVELA_ARMADILHAS) return casas
+  return casas.map((casa) => (casa.tipo === 'armadilha' ? { tipo: 'vazio' } : casa))
+}
+
+export function talentoPodeSerEscolhido(
+  fases: { id: string; ordem: number }[],
+  fasesConcluidas: string[],
+  talento: string | null,
+): boolean {
+  if (talento !== null) return false
+  const faseQueLibera = fases.find((f) => f.ordem === ORDEM_QUE_LIBERA_TALENTO)
+  return faseQueLibera !== undefined && fasesConcluidas.includes(faseQueLibera.id)
+}
+
+export async function escolherTalentoNaApi(
+  talento: string,
+  jogadorId: string = JOGADOR_LOCAL_ID,
+  fetchImpl: typeof fetch = fetch,
+  apiUrlOverride?: string,
+): Promise<Progresso> {
+  const apiUrl = obterApiUrl(apiUrlOverride)
+  const payload = await requisitarJson(
+    `${apiUrl}/jogadores/${encodeURIComponent(jogadorId)}/talento`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ talento }),
+    },
+    fetchImpl,
+    `Falha ao escolher o talento "${talento}"`,
+  )
+
+  return normalizarProgresso(payload)
+}
+
 /**
  * Abre uma tentativa para a fase na API (`POST /fases/:id/tentativas`).
  * Não usa fallback local em caso de falha.
@@ -442,7 +528,7 @@ export async function abrirTentativaNaApi(
 }
 
 /**
- * Executa o programa na API (`POST /fases/:id/executar`).
+ * Executa o programa na API (`POST /tentativas/:id/execucoes`).
  * Não simula ou reconstitui a execução localmente em caso de falha.
  */
 export async function executarTentativaNaApi(
@@ -450,24 +536,22 @@ export async function executarTentativaNaApi(
   programa: Instrucao[],
   fetchImpl: typeof fetch = fetch,
   apiUrlOverride?: string,
-  jogadorId: string = JOGADOR_LOCAL_ID,
 ): Promise<Resultado> {
+  if (!tentativa.id) {
+    throw new ErroApi('A tentativa ainda não foi aberta na API.', 0)
+  }
   const apiUrl = obterApiUrl(apiUrlOverride)
-  const payload = await requisitarJson(
-    `${apiUrl}/fases/${encodeURIComponent(tentativa.faseId)}/executar`,
+  const traduzido = paraContrato(programa)
+  const payload = (await requisitarJson(
+    `${apiUrl}/tentativas/${encodeURIComponent(tentativa.id)}/execucoes`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        programa,
-        semente: tentativa.semente,
-        jogadorId,
-        ...(tentativa.id ? { tentativaId: tentativa.id } : {}),
-      }),
+      body: JSON.stringify({ programa: traduzido.programa }),
     },
     fetchImpl,
     `Falha ao executar programa na fase "${tentativa.faseId}"`,
-  )
+  )) as Resultado & { eventos: unknown[] }
 
-  return payload as Resultado
+  return { ...payload, eventos: eventosDoContrato(payload.eventos ?? [], traduzido.refs), programa }
 }

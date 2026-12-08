@@ -52,6 +52,7 @@ export type ResultadoEscolhaTalento =
 export interface Repositorio {
   listarFases(): Promise<FaseRegistro[]>;
   buscarFase(id: string): Promise<FaseRegistro | null>;
+  salvarFase(fase: FaseRegistro): Promise<void>;
   abrirTentativa(fase: FaseRegistro, jogadorId: string, semente: number): Promise<TentativaRegistro>;
   buscarTentativa(id: string): Promise<TentativaRegistro | null>;
   registrarExecucao(tentativa: TentativaRegistro, resultado: Resultado): Promise<string>;
@@ -161,6 +162,48 @@ export function criarRepositorioPg(pool: Pool): Repositorio {
       );
       const row = resultado.rows[0];
       return row ? mapearFase(row) : null;
+    },
+
+    async salvarFase(fase) {
+      await pool.query(
+        `INSERT INTO fases (
+           id, ordem, nome, conceito, descricao, enunciado, dica, largura, altura,
+           limite_de_passos, tem_neblina, condicao_de_vitoria,
+           inicio_personagem, casas_base, blocos_liberados
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb)
+         ON CONFLICT (id) DO UPDATE SET
+           ordem = EXCLUDED.ordem,
+           nome = EXCLUDED.nome,
+           conceito = EXCLUDED.conceito,
+           descricao = EXCLUDED.descricao,
+           enunciado = EXCLUDED.enunciado,
+           dica = EXCLUDED.dica,
+           largura = EXCLUDED.largura,
+           altura = EXCLUDED.altura,
+           limite_de_passos = EXCLUDED.limite_de_passos,
+           tem_neblina = EXCLUDED.tem_neblina,
+           condicao_de_vitoria = EXCLUDED.condicao_de_vitoria,
+           inicio_personagem = EXCLUDED.inicio_personagem,
+           casas_base = EXCLUDED.casas_base,
+           blocos_liberados = EXCLUDED.blocos_liberados`,
+        [
+          fase.id,
+          fase.ordem,
+          fase.nome,
+          fase.conceito,
+          fase.descricao,
+          fase.enunciado,
+          fase.dica,
+          fase.largura,
+          fase.altura,
+          fase.limiteDePassos,
+          fase.temNeblina,
+          fase.condicaoDeVitoria,
+          JSON.stringify(fase.inicio),
+          JSON.stringify(fase.casas),
+          JSON.stringify(fase.blocosLiberados),
+        ],
+      );
     },
 
     async abrirTentativa(fase, jogadorId, semente) {
@@ -359,7 +402,10 @@ export function criarRepositorioMemoria(opcoes?: { talento?: string | null }): R
       }
     },
     async listarFases() {
-      return fases.map(clonarFase);
+      return fases.map(clonarFase).sort((a, b) => a.ordem - b.ordem);
+    },
+    async salvarFase(fase) {
+      repo.adicionarFase(fase);
     },
     async buscarFase(id) {
       const fase = fases.find((item) => item.id === id);
