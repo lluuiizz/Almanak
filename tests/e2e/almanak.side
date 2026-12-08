@@ -1,0 +1,434 @@
+{
+  "id": "bbcd1f03-352f-424b-83c2-ceb1770e1220",
+  "version": "2.0",
+  "name": "almanak",
+  "url": "http://localhost:5173",
+  "tests": [
+    {
+      "id": "c2d7a20c-f6ac-4a1d-839b-b41af81c4aa9",
+      "name": "abrir-jogo",
+      "commands": [
+        {
+          "id": "5a8dbd98-ffda-4745-858c-cf55b02231d2",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2602278b-ca5b-488b-864c-4257f279ee11",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "21be90ce-43c4-4bf1-99de-45e5fcc81e18",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[starts-with(@aria-label,'Fase 1:')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6eb473d8-f33d-455d-9bc8-9d3be0b506b4",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "Fase 1 · Tutorial"
+        },
+        {
+          "id": "607932b4-beab-4c09-b28f-74194835723e",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "7323b574-9097-4707-a9d0-46ced4bb057d",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "Fase 1 · Tutorial"
+        },
+        {
+          "id": "d145a666-1508-4f34-87c9-5d0f1603dfa9",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à esquerda')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ab46333f-5ff7-4bbe-8bb5-79825f07a0cd",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se para cima')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "cd1c6c57-e32c-409b-9fb0-4e81a3d5e1cc",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se para baixo')]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "fa765842-95cb-49a4-93dc-c04b921a91f5",
+      "name": "play-desligado-sem-blocos",
+      "commands": [
+        {
+          "id": "5a8dbd98-ffda-4745-858c-cf55b02231d2",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2602278b-ca5b-488b-864c-4257f279ee11",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "21be90ce-43c4-4bf1-99de-45e5fcc81e18",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[starts-with(@aria-label,'Fase 1:')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6eb473d8-f33d-455d-9bc8-9d3be0b506b4",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "Fase 1 · Tutorial"
+        },
+        {
+          "id": "607932b4-beab-4c09-b28f-74194835723e",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "faa9cd5e-50dd-405b-ac6f-06a2647d35cd",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=.fala",
+          "targets": [],
+          "value": "Coloque pelo menos um bloco no programa para jogar."
+        },
+        {
+          "id": "b20ad002-1d96-470d-b53e-468d6be8f7ef",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//button[contains(.,'Play') and @disabled]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "81109ffe-a340-4473-8bcc-9e548952d476",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "40d6805f-a22a-4a9b-a049-10e53bddd37d",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "xpath=//button[contains(.,'Play') and @disabled]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "66a0f564-4b0c-41e1-af46-915c0a378fd9",
+      "name": "vencer-fase-1",
+      "commands": [
+        {
+          "id": "5a8dbd98-ffda-4745-858c-cf55b02231d2",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2602278b-ca5b-488b-864c-4257f279ee11",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "21be90ce-43c4-4bf1-99de-45e5fcc81e18",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[starts-with(@aria-label,'Fase 1:')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6eb473d8-f33d-455d-9bc8-9d3be0b506b4",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "Fase 1 · Tutorial"
+        },
+        {
+          "id": "607932b4-beab-4c09-b28f-74194835723e",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "a087bf47-c475-4aea-8e8e-1b6f9a504bcc",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "406245f3-11bf-407b-9cfd-69938b2164da",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "30684cc0-e959-4c96-8b4a-c45a58cd25a0",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[contains(.,'Play')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2199ca78-b9f4-4dce-83a8-92b0313222bb",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.veredito strong",
+          "targets": [],
+          "value": "20000"
+        },
+        {
+          "id": "98bc11df-9bfb-423a-bc21-3c3a6255edb8",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=.veredito strong",
+          "targets": [],
+          "value": "Fase concluída! Você chegou na bandeira!"
+        }
+      ]
+    },
+    {
+      "id": "2288414d-4217-4971-b7c7-fb364c732fd4",
+      "name": "bater-na-parede",
+      "commands": [
+        {
+          "id": "5a8dbd98-ffda-4745-858c-cf55b02231d2",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2602278b-ca5b-488b-864c-4257f279ee11",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "21be90ce-43c4-4bf1-99de-45e5fcc81e18",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[starts-with(@aria-label,'Fase 1:')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6eb473d8-f33d-455d-9bc8-9d3be0b506b4",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "Fase 1 · Tutorial"
+        },
+        {
+          "id": "607932b4-beab-4c09-b28f-74194835723e",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "84aa8c98-3c14-446f-8e4b-0469da1633cc",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se para cima')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "30684cc0-e959-4c96-8b4a-c45a58cd25a0",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[contains(.,'Play')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "acc77c51-fc64-4df3-a97e-7cfc7786d1a3",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.veredito strong",
+          "targets": [],
+          "value": "20000"
+        },
+        {
+          "id": "acd795b0-8d70-4331-abdb-b64e09fc8850",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=.veredito strong",
+          "targets": [],
+          "value": "Tentativa encerrada: bateu no limite ou parede!"
+        }
+      ]
+    },
+    {
+      "id": "44da1cf3-fd4e-4c54-99bb-a493cd2f34cf",
+      "name": "abrir-trilha",
+      "commands": [
+        {
+          "id": "5a8dbd98-ffda-4745-858c-cf55b02231d2",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2602278b-ca5b-488b-864c-4257f279ee11",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "21be90ce-43c4-4bf1-99de-45e5fcc81e18",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[starts-with(@aria-label,'Fase 1:')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6eb473d8-f33d-455d-9bc8-9d3be0b506b4",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=.missao-titulo h1",
+          "targets": [],
+          "value": "Fase 1 · Tutorial"
+        },
+        {
+          "id": "607932b4-beab-4c09-b28f-74194835723e",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//aside//div[@role='button' and contains(concat(' ',normalize-space(@class),' '),' bloco ') and contains(.,'Mover-se à direita')]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "97ac0e9d-9668-4ef5-b756-07469a275314",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[contains(.,'Trilha das fases')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "5af834dd-36c6-4947-bf0a-a66a4bc3646a",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=.trilha-cabecalho h1",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "f90adc30-ef68-42d1-98b6-b5bbe3e21f02",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=.trilha-cabecalho h1",
+          "targets": [],
+          "value": "Trilha das fases"
+        },
+        {
+          "id": "7709379c-060a-4419-8795-dfc4e85acb01",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//article[contains(@class,'cartao-fase')]//h2[contains(.,'Tutorial')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "60a9ee71-9293-4d74-8905-466ff71e0a99",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//article[contains(@class,'trancada')]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": [
+    {
+      "id": "64ca31c4-b4fc-4289-9b2f-ee646b61dba2",
+      "name": "jogo",
+      "persistSession": false,
+      "parallel": false,
+      "timeout": 300,
+      "tests": [
+        "c2d7a20c-f6ac-4a1d-839b-b41af81c4aa9",
+        "fa765842-95cb-49a4-93dc-c04b921a91f5",
+        "66a0f564-4b0c-41e1-af46-915c0a378fd9",
+        "2288414d-4217-4971-b7c7-fb364c732fd4",
+        "44da1cf3-fd4e-4c54-99bb-a493cd2f34cf"
+      ]
+    }
+  ],
+  "urls": [
+    "http://localhost:5173/"
+  ],
+  "plugins": []
+}

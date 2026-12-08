@@ -5,12 +5,12 @@ on:
     branches: [ main, develop ]
 
 jobs:
-  validacao-qa:
+  backend:
     runs-on: ubuntu-latest
-    
+
     services:
       postgres:
-        image: postgres:latest
+        image: postgres:15-alpine
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root
@@ -23,21 +23,58 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-    steps:
-      - name: 📥 Clonar o repositório
-        uses: actions/checkout@v4
+    defaults:
+      run:
+        working-directory: src/backend
 
-      - name: ⚙️ Checklist de Qualidade (QA)
-        run: |
-          echo "Iniciando validação do código..."
-          echo "Atenção Front e Back: Quando tiverem testes automatizados, o QA vai habilitá-los aqui!"
-      
-      # Futuramente, descomentar as linhas abaixo conforme a equipe define a stack (Node, Python, etc)
-      # - name: Configurar Node
-      #   uses: actions/setup-node@v4
-      #   with:
-      #     node-version: '20'
-      # - name: Instalar dependências Front
-      #   run: cd src/frontend && npm install
-      # - name: Rodar Lint Front
-      #   run: cd src/frontend && npm run lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: src/backend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Checar tipos
+        run: npx tsc -p tsconfig.json --noEmit
+
+      - name: Rodar testes
+        run: npm test
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            src/backend/package-lock.json
+            src/frontend/package-lock.json
+
+      - name: Instalar o tsx usado pelos testes
+        working-directory: src/backend
+        run: npm ci
+
+      - name: Instalar dependências
+        working-directory: src/frontend
+        run: npm ci
+
+      - name: Lint
+        working-directory: src/frontend
+        run: npm run lint
+
+      - name: Build
+        working-directory: src/frontend
+        run: npm run build
+
+      - name: Rodar testes
+        working-directory: src/frontend
+        run: npm test

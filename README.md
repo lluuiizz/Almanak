@@ -2,6 +2,37 @@
 
 Jogo interativo para a disciplina de Engenharia de Software II. O Almanak ensina os fundamentos da lógica de programação por meio de fases em que o jogador programa as ações de um personagem.
 
+![Tela do jogo na fase 1](docs/img/t01-jogo.png)
+
+## Como instalar e jogar
+
+Você precisa do [Git](https://git-scm.com/) e do [Docker](https://docs.docker.com/get-docker/) com o Docker Compose.
+
+```bash
+git clone https://github.com/lluuiizz/Almanak.git
+cd Almanak
+docker compose up -d --build
+```
+
+O Compose sobe três contêineres: o banco Postgres, a API na porta 3000 e o jogo na porta 5173. Quando terminar, abra <http://localhost:5173> no navegador.
+
+1. Leia o enunciado da fase e, se quiser, clique em **Ver dica**.
+2. Clique nos blocos da direita (ou arraste) para montar o programa à esquerda.
+3. Aperte **Play** para ver o personagem executar tudo, ou **Um passo** para ir bloco a bloco.
+4. Chegou na bandeira? A próxima fase abre na **Trilha das fases**. Errou? O programa continua montado para você corrigir.
+
+Para desligar, use `docker compose down`. O progresso fica salvo no volume do banco. Para começar do zero, use `docker compose down -v`.
+
+## Documentação
+
+| Documento | Conteúdo |
+| --- | --- |
+| [docs/requisitos.md](docs/requisitos.md) | Visão do produto, histórias de usuário, priorização e requisitos não funcionais |
+| [docs/sprints.md](docs/sprints.md) | Equipe, calendário, backlog e retrospectiva de cada sprint |
+| [docs/interfaces.md](docs/interfaces.md) | Telas do jogo com descrição e print |
+| [docs/banco-de-dados.md](docs/banco-de-dados.md) | Modelagem do banco |
+| [docs/relatorio.pdf](docs/relatorio.pdf) | Relatório final da disciplina |
+
 ## Ideia geral
 
 O objetivo central é ensinar, de forma quase metafórica, os principais fundamentos da lógica de programação. O jogador não escreve um sistema complexo: ele monta sequências de ações, observa o resultado no mapa e, conforme avança, passa a usar os mesmos conceitos que encontraria em uma linguagem de programação comum.
@@ -390,24 +421,34 @@ Sensores e comparações ocupam só o cabeçalho da caixa. Ações e chamadas de
 
 ## Integrantes da equipe
 
-<!-- Preencha nome e, se quiser, papel ou matrícula de cada integrante. -->
-
 | Nome | Papel |
-| Luiz Guilherme C. da Silva  | BackEnd 1 |
-| Lucas de Oliveira | BackEnd 2 |
-| Rafael Styller | QA |
-| Daniel Bigonha | Front/PO |
-| Arthur Teixeira | Database |
+| --- | --- |
+| Daniel Bigonha | Product Owner e frontend |
+| Luiz Guilherme Costa da Silva | API e backlog |
+| Lucas de Oliveira Barboza | Motor do jogo |
+| Rafael Stylita | Testes e integração contínua |
+| Arthur Teixeira | Banco de dados |
 
 ## Quadro Kanban
 
-<!-- Substitua o endereço abaixo pelo link do quadro da equipe. -->
-
 [Abrir o quadro Kanban](https://github.com/users/lluuiizz/projects/5)
+
+Cada sprint é um milestone no repositório: [Sprint 1](https://github.com/lluuiizz/Almanak/milestone/1), [Sprint 2](https://github.com/lluuiizz/Almanak/milestone/2), [Sprint 3](https://github.com/lluuiizz/Almanak/milestone/3) e [Sprint 4](https://github.com/lluuiizz/Almanak/milestone/4).
+
+## Testes
+
+```bash
+cd src/backend && npm install && npm test
+cd src/frontend && npm install && npm run lint && npm test
+```
+
+O backend tem testes do motor, de cada uma das doze fases e da API. O frontend testa a árvore do programa, as rotinas, o mapa e a narração. Os dois rodam na integração contínua em todo PR para `main` e `develop`.
+
+Os testes de interface com Selenium IDE estão em [tests/e2e](tests/e2e/README.md).
 
 ## Backend
 
-O motor da fase 1 fica em `src/backend`. A stack é Node.js 20 com TypeScript. O Postgres 15 sobe pelo Docker Compose. Quem decide vitória, parede ou limite de passos é o servidor. Montar a lista de blocos não move o personagem.
+O motor das doze fases e a API ficam em `src/backend`. A stack é Node.js 20 com TypeScript. O Postgres 15 sobe pelo Docker Compose. Quem decide vitória, parede ou limite de passos é o servidor. Montar a lista de blocos não move o personagem.
 
 ```bash
 cd src/backend
@@ -422,17 +463,20 @@ O diagrama, as chaves e os tipos estão em [`docs/banco-de-dados.md`](docs/banco
 
 ### Contrato HTTP
 
-O cliente e o servidor trocam a mesma árvore de blocos em JSON. Não há um formato diferente em cada ponta. Uma ação é `{ "tipo": "mover", "direcao": "direita" }` (também `virar`, `avancar`, `atacar`, `pegar`). Um `se`, um `enquanto` e um `repetir` guardam os filhos, em ordem, em `entao` ou `corpo`. A pergunta é um sensor, `nao`, `e`, `ou` ou uma `comparacao`. Sensor no corpo de uma ação, ação no lugar da pergunta e escrita em `DANO_TALENTO` são recusados.
-
-Três operações:
+O cliente e o servidor trocam a mesma árvore de blocos em JSON. Não há um formato diferente em cada ponta. Uma ação é `{ "tipo": "mover", "direcao": "direita" }` (também `virar`, `avancar`, `recuar`, `atacar`, `pegar`, `usar` e `chamar`). Um `se`, um `enquanto`, um `repetir` (com `vezes`) e uma `rotina` (com `nome`) guardam os filhos, em ordem, em `entao` ou `corpo`. A pergunta é um sensor, `nao`, `e`, `ou` ou uma `comparacao`. Sensor no corpo de uma ação, ação no lugar da pergunta e escrita em `DANO_TALENTO` são recusados.
 
 | Método e caminho | Papel |
 | --- | --- |
-| `GET /fases` | Lista as fases e os blocos liberados em cada uma. |
-| `POST /fases/:faseId/tentativas` | Abre uma tentativa. Devolve `semente` e `estadoInicial` (mapa, personagem, limite de passos). |
-| `POST /tentativas/:tentativaId/execucoes` | Recebe `{ "programa": [ ... ] }`, executa e devolve `eventos` ordenados e `veredito` (`sem_vitoria`, `vitoria`, `parede`, `inimigo`, `vida_zerada`, `limite_de_passos`). |
+| `GET /saude` | Confere se a API está no ar. |
+| `GET /fases` | Lista as doze fases e os blocos liberados em cada uma. |
+| `GET /fases/:faseId` | Devolve a ficha de uma fase: enunciado, dica, conceito e blocos liberados. |
+| `POST /fases/:faseId/tentativas` | Abre uma tentativa. Aceita `semente` opcional e devolve `semente` e `estadoInicial` (mapa, personagem, limite de passos). |
+| `GET /tentativas/:tentativaId` | Relê a tentativa já aberta. |
+| `POST /tentativas/:tentativaId/execucoes` | Recebe `{ "programa": [ ... ] }`, executa e devolve `eventos` ordenados (com o personagem e as casas do mapa em cada passo), `veredito` (`sem_vitoria`, `vitoria`, `parede`, `inimigo`, `vida_zerada`, `limite_de_passos`) e, quando um laço não termina, `aviso: "repeticao_sem_fim"`. |
+| `GET /jogadores/:jogadorId/progresso` | Devolve as fases concluídas e o talento. |
+| `POST /jogadores/:jogadorId/talento` | Recebe `{ "talento": "pulso_firme" }` ou `"olhar_atento"`. Escolher de novo responde `409`. |
 
-`GET /tentativas/:tentativaId` relê a tentativa já aberta. `GET /jogadores/:jogadorId/progresso` devolve as fases concluídas e o talento. O jogador local do seed é `00000000-0000-0000-0000-000000000001`.
+O jogador local do seed é `00000000-0000-0000-0000-000000000001`.
 
 Um bloco que a fase não liberou responde `422` com `erro: "bloco_nao_liberado"` e não grava execução nem altera o mapa. Outro programa na mesma tentativa usa o mapa e a semente gravados na abertura. Vitória registra o progresso. Vida e ataque da tentativa seguinte nascem de novo. O talento não é apagado.
 
