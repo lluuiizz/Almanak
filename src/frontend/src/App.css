@@ -1221,3 +1221,108 @@ summary:focus-visible {
     order: -1;
   }
 }
+
+.folhas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.folhas-abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.folha-aba {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 12px 12px 4px 4px;
+  border: 3px solid var(--linha-forte);
+  background: #fff;
+  color: var(--texto);
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.folha-aba.ativa {
+  border-color: var(--laranja);
+  background: #fff4dc;
+  color: var(--laranja-escuro);
+}
+
+.folha-aba-rotina {
+  gap: 4px;
+  padding: 0 4px 0 0;
+}
+
+.folha-aba-nome,
+.folha-aba-apagar {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.folha-aba-nome {
+  padding: 4px 4px 4px 12px;
+}
+
+.folha-aba-apagar {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  line-height: 1;
+}
+
+.folha-aba-apagar:hover:not(:disabled) {
+  background: var(--rosa);
+  color: #fff;
+}
+
+.folha-aba-nova {
+  border-style: dashed;
+  color: var(--azul-escuro);
+}
+
+.folha-aba:disabled,
+.folha-aba-apagar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.nova-rotina {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.nova-rotina input {
+  flex: 1 1 140px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 3px solid var(--linha-forte);
+  font-family: var(--fonte-texto);
+  font-size: 14px;
+}
+
+.nova-rotina-erro {
+  flex-basis: 100%;
+  color: var(--rosa-escuro);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.folha-explicacao {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 13px;
+}

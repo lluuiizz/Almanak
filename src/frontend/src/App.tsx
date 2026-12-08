@@ -18,6 +18,20 @@ import {
 } from './apiFases'
 import { iconeBloco, mensagemVeredito, rotuloBloco } from './dadosFase1'
 import { fraseDoPasso, nomeDoItem } from './narracao'
+import {
+  FOLHA_PRINCIPAL,
+  NOME_DE_ROTINA_MAX,
+  alterarFolha,
+  criarRotina,
+  folhaDoNo,
+  folhasVazias,
+  montarPrograma,
+  nomesDasRotinasDasFolhas,
+  nosDaFolha,
+  problemaNoNomeDaRotina,
+  removerRotina,
+  type Folhas,
+} from './folhas'
 import { Coracao, Coruja, Espada, Estrela, Item, Livro, Medalha } from './Sprites'
 import { TabuleiroMapa, faseMostraOlhar, tentativaTemNeblina } from './Mapa'
 import {
@@ -36,7 +50,6 @@ import {
   encontrarNo,
   inserirNo,
   moverNo,
-  nomesDasRotinas,
   paraArvore,
   perguntasVazias,
   podeEncaixar,
@@ -114,7 +127,7 @@ function itensDaPaleta(fase: Fase, talento: string | null, rotinas: string[]): I
   )
   if (!(fase.caixasLiberadas ?? []).includes('rotina')) return itens
   return [
-    ...itens,
+    ...itens.filter((item) => item.categoria !== 'caixa' || item.caixa !== 'rotina'),
     ...rotinas.map((nome): ItemPaleta => ({ categoria: 'acao', bloco: { tipo: 'chamar', nome } })),
   ]
 }
@@ -126,7 +139,11 @@ function App() {
   const [erroApi, setErroApi] = useState<string | null>(null)
   const [faseAtual, setFaseAtual] = useState<Fase | null>(null)
   const [tentativaAberta, setTentativaAberta] = useState<Tentativa | null>(null)
-  const [arvore, setArvore] = useState<NoPrograma[]>([])
+  const [folhas, setFolhas] = useState<Folhas>(folhasVazias)
+  const [folhaAtiva, setFolhaAtiva] = useState<string>(FOLHA_PRINCIPAL)
+  const [criandoRotina, setCriandoRotina] = useState(false)
+  const [nomeDaNovaRotina, setNomeDaNovaRotina] = useState('')
+  const [erroDaNovaRotina, setErroDaNovaRotina] = useState<string | null>(null)
   const [alvo, setAlvo] = useState<Alvo>(ALVO_RAIZ)
   const [arrastando, setArrastando] = useState<Arrastando>(null)
   const [avisoEncaixe, setAvisoEncaixe] = useState<string | null>(null)
@@ -147,10 +164,13 @@ function App() {
     ? tentativaTemNeblina(tentativaAberta.faseId, tentativaAberta.temNeblina)
     : false
   const temSorteioNaFase = Boolean(faseAtual?.temSorteio)
-  const totalBlocos = contarBlocos(arvore)
-  const vazias = perguntasVazias(arvore)
+  const programa = montarPrograma(folhas)
+  const nosDaFolhaAtiva = nosDaFolha(folhas, folhaAtiva)
+  const rotinasLiberadas = Boolean(faseAtual?.caixasLiberadas?.includes('rotina'))
+  const totalBlocos = contarBlocos(programa)
+  const vazias = perguntasVazias(programa)
   const podeExecutar = Boolean(tentativaAberta) && !animando && totalBlocos > 0 && vazias === 0
-  const paleta = faseAtual ? itensDaPaleta(faseAtual, talento, nomesDasRotinas(arvore)) : []
+  const paleta = faseAtual ? itensDaPaleta(faseAtual, talento, nomesDasRotinasDasFolhas(folhas)) : []
 
   const abrirFaseDaApi = useCallback(async (faseId: string, limparBlocos: boolean = true) => {
     setCarregando(true)
@@ -161,7 +181,9 @@ function App() {
       setFaseAtual(faseCarregada)
       setTentativaAberta(novaTentativa)
       if (limparBlocos) {
-        setArvore([])
+        setFolhas(folhasVazias())
+        setFolhaAtiva(FOLHA_PRINCIPAL)
+        setCriandoRotina(false)
         setAlvo(ALVO_RAIZ)
       }
       setUltimoResultado(null)
@@ -241,10 +263,10 @@ function App() {
     setErroApi(null)
     const mapaAtual = JSON.stringify([tentativaAberta.largura, tentativaAberta.casas])
     try {
-      let novaTentativa = await abrirTentativaNaApi(faseAtual, sementeAleatoria(), paraArvore(arvore))
+      let novaTentativa = await abrirTentativaNaApi(faseAtual, sementeAleatoria(), paraArvore(programa))
       for (let tentativas = 1; tentativas < LIMITE_DE_SORTEIOS; tentativas++) {
         if (JSON.stringify([novaTentativa.largura, novaTentativa.casas]) !== mapaAtual) break
-        novaTentativa = await abrirTentativaNaApi(faseAtual, sementeAleatoria(), paraArvore(arvore))
+        novaTentativa = await abrirTentativaNaApi(faseAtual, sementeAleatoria(), paraArvore(programa))
       }
       setTentativaAberta(novaTentativa)
       setUltimoResultado(null)
@@ -273,8 +295,44 @@ function App() {
 
   function alterarArvore(f: (atual: NoPrograma[]) => NoPrograma[]) {
     if (executando) return
-    setArvore(f)
+    setFolhas((atual) => alterarFolha(atual, folhaAtiva, f))
     setAvisoEncaixe(null)
+  }
+
+  function abrirFolha(folha: string) {
+    if (executando) return
+    setFolhaAtiva(folha)
+    setAlvo(ALVO_RAIZ)
+    setAvisoEncaixe(null)
+  }
+
+  function confirmarNovaRotina() {
+    if (executando) return
+    const problema = problemaNoNomeDaRotina(folhas, nomeDaNovaRotina)
+    if (problema) {
+      setErroDaNovaRotina(problema)
+      return
+    }
+    const criada = criarRotina(folhas, nomeDaNovaRotina)
+    setFolhas(criada.folhas)
+    setFolhaAtiva(criada.id)
+    setAlvo(ALVO_RAIZ)
+    setCriandoRotina(false)
+    setNomeDaNovaRotina('')
+    setErroDaNovaRotina(null)
+  }
+
+  function cancelarNovaRotina() {
+    setCriandoRotina(false)
+    setNomeDaNovaRotina('')
+    setErroDaNovaRotina(null)
+  }
+
+  function apagarRotina(id: string) {
+    if (executando) return
+    setFolhas((atual) => removerRotina(atual, id))
+    if (folhaAtiva === id) setFolhaAtiva(FOLHA_PRINCIPAL)
+    setAlvo(ALVO_RAIZ)
   }
 
   /** Encaixa um item da paleta num destino, respeitando pergunta × corpo. */
@@ -295,10 +353,6 @@ function App() {
           encaixarCondicao(condicaoDaPergunta(atual, destino.perguntaId), item.condicao),
         ),
       )
-      return
-    }
-    if (item.categoria === 'caixa' && item.caixa === 'rotina' && destino.encaixe === 'corpo' && destino.listaId !== LISTA_RAIZ) {
-      setAvisoEncaixe('Uma rotina só pode ser definida na folha principal, fora de outras caixas.')
       return
     }
     if (destino.encaixe === 'corpo') {
@@ -380,7 +434,7 @@ function App() {
 
   function limparProgramador() {
     if (executando) return
-    setArvore([])
+    setFolhas((atual) => alterarFolha(atual, folhaAtiva, () => []))
     setAlvo(ALVO_RAIZ)
     setAvisoEncaixe(null)
     setUltimoResultado(null)
@@ -402,7 +456,9 @@ function App() {
     if (!tentativaAberta) return
     const evento = resultado.eventos[indice]
     const anterior = indice === 0 ? tentativaAberta.inicio : resultado.eventos[indice - 1].personagem
-    const no = evento.bloco.ref ? encontrarNo(arvore, evento.bloco.ref) : null
+    const no = evento.bloco.ref ? encontrarNo(programa, evento.bloco.ref) : null
+    const folhaDoPasso = evento.bloco.ref ? folhaDoNo(folhas, evento.bloco.ref) : null
+    if (folhaDoPasso) setFolhaAtiva(folhaDoPasso)
     setRefAtiva(evento.bloco.ref ?? null)
     if (evento.casas) setCasasAnimadas(evento.casas.map((casa) => ({ ...casa })))
     setPersonagem(copiarPersonagem(evento.personagem))
@@ -436,7 +492,7 @@ function App() {
     setRefAtiva(null)
     resetarPosicaoPersonagem()
     try {
-      return await executarTentativaNaApi(tentativaAberta, paraArvore(arvore))
+      return await executarTentativaNaApi(tentativaAberta, paraArvore(programa))
     } catch (erro) {
       setExecutando(false)
       setErroApi(
@@ -741,16 +797,103 @@ function App() {
                   type="button"
                   className="botao-pequeno"
                   onClick={limparProgramador}
-                  disabled={executando || totalBlocos === 0}
+                  disabled={executando || nosDaFolhaAtiva.length === 0}
                 >
                   Limpar
                 </button>
               </div>
             </header>
 
+            {rotinasLiberadas && (
+              <div className="folhas">
+                <div className="folhas-abas" role="tablist" aria-label="Folhas do programa">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={folhaAtiva === FOLHA_PRINCIPAL}
+                    className={`folha-aba ${folhaAtiva === FOLHA_PRINCIPAL ? 'ativa' : ''}`}
+                    onClick={() => abrirFolha(FOLHA_PRINCIPAL)}
+                  >
+                    Principal
+                  </button>
+                  {folhas.rotinas.map((rotina) => (
+                    <span key={rotina.id} className={`folha-aba folha-aba-rotina ${folhaAtiva === rotina.id ? 'ativa' : ''}`}>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={folhaAtiva === rotina.id}
+                        className="folha-aba-nome"
+                        onClick={() => abrirFolha(rotina.id)}
+                      >
+                        {rotina.nome}
+                      </button>
+                      <button
+                        type="button"
+                        className="folha-aba-apagar"
+                        aria-label={`Apagar a rotina ${rotina.nome}`}
+                        title="Apagar a rotina e as chamadas a ela"
+                        disabled={executando}
+                        onClick={() => apagarRotina(rotina.id)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {!criandoRotina && (
+                    <button
+                      type="button"
+                      className="folha-aba folha-aba-nova"
+                      disabled={executando}
+                      onClick={() => setCriandoRotina(true)}
+                    >
+                      + Nova rotina
+                    </button>
+                  )}
+                </div>
+                {criandoRotina && (
+                  <form
+                    className="nova-rotina"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      confirmarNovaRotina()
+                    }}
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={NOME_DE_ROTINA_MAX}
+                      value={nomeDaNovaRotina}
+                      placeholder="Nome da rotina"
+                      aria-label="Nome da nova rotina"
+                      onChange={(e) => {
+                        setNomeDaNovaRotina(e.target.value)
+                        setErroDaNovaRotina(null)
+                      }}
+                    />
+                    <button type="submit" className="botao-pequeno">
+                      Criar
+                    </button>
+                    <button type="button" className="botao-pequeno" onClick={cancelarNovaRotina}>
+                      Cancelar
+                    </button>
+                    {erroDaNovaRotina && (
+                      <span className="nova-rotina-erro" role="alert">
+                        {erroDaNovaRotina}
+                      </span>
+                    )}
+                  </form>
+                )}
+                {folhaAtiva !== FOLHA_PRINCIPAL && (
+                  <p className="folha-explicacao">
+                    Esta folha é o corpo da rotina. Tudo o que estiver aqui roda a cada bloco “chamar” na folha principal.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="programa-folha">
               <Programador
-                nos={arvore}
+                nos={nosDaFolhaAtiva}
                 acoes={acoesProgramador}
                 desabilitado={executando}
                 refAtiva={refAtiva}
